@@ -95,18 +95,16 @@ func buildArgs(o RecOpts) []string {
 }
 
 // captureOrder returns the capture methods to try, from config.json "capture":
-// "gfx" or "dda" forces one method. Otherwise the method without Windows'
-// yellow capture border comes first: the window (gfx) where the border can be
-// switched off (Windows 11), the whole monitor (dda) where it cannot (Windows 10).
+// "gfx" or "dda" forces one method. Otherwise the game window (gfx) comes first
+// and the whole monitor (dda) is only the fallback, on every Windows version:
+// monitor capture recorded the desktop instead of the game while Valorant ran
+// in exclusive fullscreen. On Windows 10 the price is the yellow capture border.
 func captureOrder(pref string, canHideBorder bool) []string {
 	switch strings.ToLower(pref) {
 	case "gfx":
 		return []string{"gfx"}
 	case "dda":
 		return []string{"dda"}
-	}
-	if !canHideBorder {
-		return []string{"dda", "gfx"}
 	}
 	return []string{"gfx", "dda"}
 }

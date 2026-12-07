@@ -55,9 +55,10 @@ func TestBuildArgsNoInputThreadQueueSize(t *testing.T) {
 	}
 }
 
-// config.json "capture" lets the user force one method. Automatic avoids the
-// yellow capture border: Windows 10 cannot hide it for window capture, so the
-// monitor is recorded there; Windows 11 can, so the window comes first.
+// config.json "capture" lets the user force one method. Automatic always tries
+// the game window first, also on Windows 10 where that shows a yellow border:
+// monitor capture recorded the desktop instead of the game (Valorant runs in
+// exclusive fullscreen), and a border beats a recording without the match.
 func TestCaptureOrder(t *testing.T) {
 	cases := map[string][]string{"": {"gfx", "dda"}, "auto": {"gfx", "dda"}, "gfx": {"gfx"}, "dda": {"dda"}, "DDA": {"dda"}, "bogus": {"gfx", "dda"}}
 	for in, want := range cases {
@@ -65,7 +66,7 @@ func TestCaptureOrder(t *testing.T) {
 			t.Errorf("captureOrder(%q, win11) = %v, want %v", in, got, want)
 		}
 	}
-	win10 := map[string][]string{"": {"dda", "gfx"}, "auto": {"dda", "gfx"}, "gfx": {"gfx"}, "dda": {"dda"}}
+	win10 := map[string][]string{"": {"gfx", "dda"}, "auto": {"gfx", "dda"}, "gfx": {"gfx"}, "dda": {"dda"}}
 	for in, want := range win10 {
 		if got := captureOrder(in, false); strings.Join(got, ",") != strings.Join(want, ",") {
 			t.Errorf("captureOrder(%q, win10) = %v, want %v", in, got, want)

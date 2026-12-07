@@ -288,7 +288,7 @@ func TestMatchSyncerAddsNamesAndBackfillsNamelessVODs(t *testing.T) {
 		return map[string]any{"id": id, "source": "client", "status": "ready", "started_at": start, "match": match}
 	}
 	pi, api := newFakePi(t, []map[string]any{
-		vod("nameless", map[string]any{"kills": 3}),                // synced before names existed
+		vod("nameless", map[string]any{"kills": 3}), // synced before names existed
 		vod("named", map[string]any{"kills": 3, "name": "Player#TEST"}),
 	})
 	f := &fakeFetcher{history: []histEntry{{MatchID: "m1", GameStartTime: start.Add(90 * time.Second).UnixMilli()}},

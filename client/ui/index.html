@@ -173,7 +173,7 @@ pre { background: #0f1a31; padding: .75rem; font-size: .75rem; line-height: 1.45
     </div>
     <div class="box" id="border-w10" hidden>
       <p>Unter Windows 10 lässt sich der gelbe Rahmen bei der Fensteraufnahme nicht abschalten, die Einstellung dafür gibt es erst ab Windows 11.</p>
-      <p>Mit <b>Automatisch</b> oder <b>Ganzer Monitor</b> nimmt ValRecorder deshalb den Monitor auf, dabei gibt es keinen Rahmen. Wähle nicht „Nur das Valorant-Fenster“, wenn dich der Rahmen stört.</p>
+      <p><b>Ganzer Monitor</b> hat keinen Rahmen, nimmt aber im Vollbildmodus von Valorant unter Umständen den Desktop statt des Spiels auf. Nutze das nur, wenn Valorant im Modus „Fenster-Vollbild“ läuft.</p>
     </div>
   </section>
 
@@ -304,8 +304,6 @@ async function refresh() {
   if (s.recording && s.transport) facts.push(["Übertragung", transportName[s.transport] || s.transport]);
   if (s.encoder) facts.push(["Encoder", s.encoder]);
   $("#border-w10").hidden = !s.win10; $("#border-w11").hidden = !!s.win10;
-  $("#auto-hint").textContent = s.win10 ? "Ganzer Monitor (ohne gelben Rahmen), bei Problemen das Valorant-Fenster"
-    : "Valorant-Fenster, bei Problemen der ganze Monitor";
   facts.push(["Noch hochzuladen", s.pending_mb > 0.5 ? s.pending_mb.toFixed(0) + " MB" : "nichts"]);
   $("#facts").textContent = "";
   for (const [k, v] of facts) {
