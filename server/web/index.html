@@ -1,20 +1,20 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ValRecorder – Übersicht</title>
+<title>ValRecorder – Overview</title>
 <link rel="stylesheet" href="/app.css">
 <link rel="icon" href="/favicon.svg">
 </head>
 <body>
 <main class="front">
-  <section class="fscreen" id="uebersicht" aria-label="Übersicht">
+  <section class="fscreen" id="uebersicht" aria-label="Overview">
     <div class="hero">
       <div id="hero"></div>
       <div class="hero-bar">
-        <nav class="tabs" aria-label="Bereiche">
-          <a href="#uebersicht" aria-current="true">Übersicht</a><a href="#matches">Matches</a><a href="#agenten">Agenten &amp; Maps</a>
+        <nav class="tabs" aria-label="Sections">
+          <a href="#uebersicht" aria-current="true">Overview</a><a href="#matches">Matches</a><a href="#agenten">Agents &amp; Maps</a>
         </nav>
         <div class="filters" data-filters role="toolbar" aria-label="Filter"></div>
       </div>
@@ -27,10 +27,10 @@
   <section class="fscreen" id="matches" aria-labelledby="h-matches">
     <div class="blk-head big"><h2 id="h-matches">Matches</h2><span class="muted" id="match-count"></span>
       <div class="filters" data-filters role="toolbar" aria-label="Filter"></div></div>
-    <div id="list" class="fill" aria-live="polite" tabindex="0"><p class="muted">Lade …</p></div>
+    <div id="list" class="fill" aria-live="polite" tabindex="0"><p class="muted">Loading …</p></div>
   </section>
   <section class="fscreen" id="agenten" aria-labelledby="h-am">
-    <div class="blk-head big"><h2 id="h-am">Agenten &amp; Maps</h2><span class="muted" id="am-count"></span>
+    <div class="blk-head big"><h2 id="h-am">Agents &amp; Maps</h2><span class="muted" id="am-count"></span>
       <div class="filters" data-filters role="toolbar" aria-label="Filter"></div></div>
     <div class="amgrid" id="am"></div>
     <p class="disk" id="disk"></p>
@@ -43,14 +43,14 @@ const setTop = () => document.documentElement.style.setProperty("--front-top", $
 setTop(); addEventListener("resize", () => { setTop(); fitRows(); });
 let vods = [], lastJSON = "", ranks = {};
 const state = { mode: sessionStorage.getItem("fp-mode") || "all", range: sessionStorage.getItem("fp-range") || "all" };
-const ranges = [["7", "7 Tage"], ["30", "30 Tage"], ["all", "Alles"]];
+const ranges = [["7", "7 days"], ["30", "30 days"], ["all", "All time"]];
 
 /* ---------- formatting ---------- */
-const nf = (x, d = 0) => Number(x).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
+const nf = (x, d = 0) => Number(x).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 const ratio = (a, b, d = 2) => nf(b ? a / b : a, d);
 const signed = n => (n > 0 ? "+" : n < 0 ? "−" : "") + nf(Math.abs(n));
-const pctOf = (a, b, d = 0) => (b ? nf(100 * a / b, d) : "0") + " %";
-const rankName = t => ranks[t] || (t ? "Rang " + t : "");
+const pctOf = (a, b, d = 0) => (b ? nf(100 * a / b, d) : "0") + "%";
+const rankName = t => ranks[t] || (t ? "Rank " + t : "");
 const rankImg = (t, cls = "rank") => t ? `<img class="${cls}" src="/ranks/${t}.png" alt="${esc(rankName(t))}" title="${esc(rankName(t))}" loading="lazy">` : "";
 const queueOf = v => v.match?.queue || ({ Competitive: "competitive", Unrated: "unrated", Deathmatch: "deathmatch", Swiftplay: "swiftplay" }[v.mode] || "other");
 
@@ -95,7 +95,7 @@ function filtered() {
 }
 
 /* ---------- sections ---------- */
-const playtime = secs => { const h = Math.floor(secs / 3600), m = Math.round(secs / 60) % 60; return h ? `${h} Std ${m} Min` : `${m} Min`; };
+const playtime = secs => { const h = Math.floor(secs / 3600), m = Math.round(secs / 60) % 60; return h ? `${h} h ${m} min` : `${m} min`; };
 function rankInfo() {
   const comp = vods.filter(v => v.match && v.match.queue === "competitive" && v.match.tier > 2);
   return { cur: comp[0]?.match.tier || 0, peak: Math.max(0, ...comp.map(v => v.match.tier)) };
@@ -103,35 +103,35 @@ function rankInfo() {
 
 function heroHTML() {
   const withMatch = vods.filter(v => v.match);
-  if (!withMatch.length) return `<div class="hero-body"><div class="who"><h1>Aufnahmen</h1>
-    <p>Sobald ValRecorder Matchdaten vom Riot-Client geholt hat, siehst du hier deine Statistiken.</p></div></div>`;
+  if (!withMatch.length) return `<div class="hero-body"><div class="who"><h1>Recordings</h1>
+    <p>Your stats show up here as soon as ValRecorder has fetched match data from the Riot client.</p></div></div>`;
   const last = withMatch[0].match;
   const top = groupBy(withMatch, v => v.match.agent)[0];
-  const [name, tag] = (last.name || "Du").split("#");
+  const [name, tag] = (withMatch.find(v => v.match.name)?.match.name || "Player").split("#");
   const secs = vods.reduce((n, v) => n + (v.duration || 0), 0);
   return `${last.card ? `<img class="hero-bg" src="/cards/${esc(last.card)}.png" alt="">` : ""}
     <div class="hero-body">
-      ${top ? `<img class="avatar" src="/agents/${esc(top.key)}.png" alt="">` : ""}
+      ${last.card ? `<img class="avatar" src="/cards/small/${esc(last.card)}.png" alt="">` : top ? `<img class="avatar" src="/agents/${esc(top.key)}.png" alt="">` : ""}
       <div class="who"><h1>${esc(name)}${tag ? `<span class="tagline">#${esc(tag)}</span>` : ""}</h1>
-        <p>${vods.length} ${vods.length === 1 ? "Aufnahme" : "Aufnahmen"} · ${playtime(secs)} aufgenommen</p></div>
+        <p>${vods.length} ${vods.length === 1 ? "recording" : "recordings"} · ${playtime(secs)} recorded</p></div>
     </div>`;
 }
 
 function filtersHTML() {
   const present = new Set(vods.map(queueOf));
-  const modes = [["all", "Alle Modi"], ...Object.entries(queueNames).filter(([q]) => present.has(q))];
-  if (present.has("other")) modes.push(["other", "Sonstige"]);
-  const seg = (group, items, cur) => `<div class="seg" role="group" aria-label="${group === "mode" ? "Modus" : "Zeitraum"}">${items.map(([k, t]) =>
+  const modes = [["all", "All modes"], ...Object.entries(queueNames).filter(([q]) => present.has(q))];
+  if (present.has("other")) modes.push(["other", "Other"]);
+  const seg = (group, items, cur) => `<div class="seg" role="group" aria-label="${group === "mode" ? "Mode" : "Time range"}">${items.map(([k, t]) =>
     `<button type="button" data-${group}="${k}" aria-pressed="${k === cur}">${esc(t)}</button>`).join("")}</div>`;
   return seg("mode", modes, state.mode) + seg("range", ranges, state.range);
 }
 
 function ring(w, l) {
   const n = w + l, f = n ? w / n : 0, c = 2 * Math.PI * 42;
-  return `<div class="ring${n ? "" : " none"}" role="img" aria-label="${n ? `${w} Siege, ${l} Niederlagen` : "Keine gewerteten Matches"}">
+  return `<div class="ring${n ? "" : " none"}" role="img" aria-label="${n ? `${w} wins, ${l} losses` : "No decided matches"}">
     <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" class="r-loss"/>
     ${n ? `<circle cx="50" cy="50" r="42" class="r-win" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}"/>` : ""}</svg>
-    <span>${n ? `<b class="good">${w} S</b><b class="bad">${l} N</b>` : `<b class="muted">–</b>`}</span></div>`;
+    <span>${n ? `<b class="good">${w} W</b><b class="bad">${l} L</b>` : `<b class="muted">–</b>`}</span></div>`;
 }
 
 function kpi(label, value, cls = "") {
@@ -148,51 +148,51 @@ function bestMap(list) {
 }
 
 function agentTable(groups, cls = "") {
-  if (!groups.length) return `<p class="muted">Für diese Auswahl gibt es noch keine Matchdaten.</p>`;
-  return `<table class="tbl agents ${cls}"><thead><tr><th>Agent</th><th class="num">Matches</th><th class="num">Sieg %</th><th class="num">K/D</th>
-      <th class="num">ADR</th><th class="num">ACS</th><th class="num opt">DDΔ</th><th class="num opt">HS%</th><th class="num opt">Beste Map</th></tr></thead><tbody>
+  if (!groups.length) return `<p class="muted">No match data for this selection yet.</p>`;
+  return `<table class="tbl agents ${cls}"><thead><tr><th>Agent</th><th class="num">Matches</th><th class="num">Win %</th><th class="num">K/D</th>
+      <th class="num">ADR</th><th class="num">ACS</th><th class="num opt">DDΔ</th><th class="num opt">HS%</th><th class="num opt">Best map</th></tr></thead><tbody>
     ${groups.map(g => { const s = g.s, m0 = g.list[0].match, t = s.w + s.l; return `<tr>
       <td><span class="who"><img src="/agents/${esc(g.key)}.png" alt="" loading="lazy"><span>${esc(m0.agent_name || "?")}<small>${playtime(s.secs)}</small></span></span></td>
       <td class="num">${s.n}</td><td class="num">${t ? pctOf(s.w, t, 1) : "–"}</td><td class="num">${ratio(s.k, s.d)}</td>
       <td class="num">${s.rounds ? nf(s.ADR, 1) : "–"}</td><td class="num">${s.rounds ? nf(s.ACS, 1) : "–"}</td>
       <td class="num opt ${s.rounds ? (s.DD >= 0 ? "good" : "bad") : ""}">${s.rounds ? signed(Math.round(s.DD)) : "–"}</td>
-      <td class="num opt">${s.hits ? nf(s.HS, 1) + " %" : "–"}</td><td class="num opt map">${bestMap(g.list)}</td></tr>`; }).join("")}
+      <td class="num opt">${s.hits ? nf(s.HS, 1) + "%" : "–"}</td><td class="num opt map">${bestMap(g.list)}</td></tr>`; }).join("")}
     </tbody></table>`;
 }
 
 function statsHTML(list, a) {
   const team = a.w + a.l, R = a.rounds > 0, { cur } = rankInfo();
   const level = vods.find(v => v.match?.level)?.match.level;
-  const modeLabel = state.mode === "all" ? "Alle Modi" : queueNames[state.mode] || "Sonstige";
+  const modeLabel = state.mode === "all" ? "All modes" : queueNames[state.mode] || "Other";
   const dash = "–";
   return `<section class="blk" aria-labelledby="h-over">
-      <div class="blk-head"><h2 id="h-over">Übersicht</h2><span class="muted">${esc(modeLabel)} · ${playtime(a.secs)} Spielzeit · ${a.n} ${a.n === 1 ? "Match" : "Matches"}</span></div>
+      <div class="blk-head"><h2 id="h-over">Overview</h2><span class="muted">${esc(modeLabel)} · ${playtime(a.secs)} playtime · ${a.n} ${a.n === 1 ? "match" : "matches"}</span></div>
       <div class="card overview">
         <div class="ov-top">
           <div class="ov-id">${cur ? rankImg(cur, "rank-lg") : `<span class="rank-lg none" aria-hidden="true"></span>`}
-            <div><span class="lbl">Rang</span><b>${cur ? esc(rankName(cur)) : "Ohne Rang"}</b></div></div>
+            <div><span class="lbl">Rating</span><b>${cur ? esc(rankName(cur)) : "Unranked"}</b></div></div>
           <div class="ov-id"><div><span class="lbl">Level</span><b>${level || dash}</b></div></div>
           ${ring(a.w, a.l)}
         </div>
         <div class="kpis">
-          ${kpi("Schaden pro Runde", R ? nf(a.ADR, 1) : dash)}
+          ${kpi("Damage / round", R ? nf(a.ADR, 1) : dash)}
           ${kpi("K/D", a.n ? ratio(a.k, a.d) : dash, a.n ? (a.k >= a.d ? "good" : "bad") : "")}
-          ${kpi("Headshots", a.hits ? nf(a.HS, 1) + " %" : dash)}
-          ${kpi("Siegquote", team ? pctOf(a.w, team, 1) : dash, team ? (a.w >= a.l ? "good" : "bad") : "")}
+          ${kpi("Headshot %", a.hits ? nf(a.HS, 1) + "%" : dash)}
+          ${kpi("Win %", team ? pctOf(a.w, team, 1) : dash, team ? (a.w >= a.l ? "good" : "bad") : "")}
         </div>
         <div class="stgrid">
-          ${stat("Siege", team ? nf(a.w) : dash)}${stat("KAST", R ? nf(a.KAST, 1) + " %" : dash)}
-          ${stat("DDΔ pro Runde", R ? signed(Math.round(a.DD)) : dash, R ? (a.DD >= 0 ? "good" : "bad") : "")}
-          ${stat("Kills", nf(a.k))}${stat("Tode", nf(a.d))}${stat("Assists", nf(a.as))}
+          ${stat("Wins", team ? nf(a.w) : dash)}${stat("KAST", R ? nf(a.KAST, 1) + "%" : dash)}
+          ${stat("DDΔ / round", R ? signed(Math.round(a.DD)) : dash, R ? (a.DD >= 0 ? "good" : "bad") : "")}
+          ${stat("Kills", nf(a.k))}${stat("Deaths", nf(a.d))}${stat("Assists", nf(a.as))}
           ${stat("ACS", R ? nf(a.ACS, 1) : dash)}${stat("KDA", a.n ? ratio(a.k + a.as, a.d) : dash)}
-          ${stat("Kills pro Runde", R ? ratio(a.k, a.rounds, 2) : dash)}${stat("Clutches", R ? a.cl : dash)}
-          ${stat("First Kills / Deaths", R ? `${a.fk} / ${a.fd}` : dash)}
+          ${stat("Kills / round", R ? ratio(a.k, a.rounds, 2) : dash)}${stat("Clutches", R ? a.cl : dash)}
+          ${stat("First kills / deaths", R ? `${a.fk} / ${a.fd}` : dash)}
           ${stat("3K / 4K / Ace", R ? `${a.k3} / ${a.k4} / ${a.aces}` : dash)}
         </div>
       </div></section>
     <section class="blk grow" aria-labelledby="h-top">
-      <div class="blk-head"><h2 id="h-top">Top-Agenten</h2><span class="muted">nach Anzahl Matches</span>
-        <a class="all-link" href="#agenten">Alle Agenten</a></div>
+      <div class="blk-head"><h2 id="h-top">Top agents</h2><span class="muted">by matches played</span>
+        <a class="all-link" href="#agenten">All agents</a></div>
       <div class="card flush">${agentTable(groupBy(list, v => v.match.agent).slice(0, 6), "big")}</div></section>`;
 }
 
@@ -208,12 +208,12 @@ function body(a) {
 function sparkline(list) {
   const pts = list.filter(v => v.match && (v.match.head_hits + v.match.body_hits + v.match.leg_hits) > 0).slice(0, 20).reverse()
     .map(v => v.match.hs);
-  if (pts.length < 2) return `<div class="spark"><span class="lbl">Headshot-Quote je Match</span><p class="muted small">Ab zwei Matches mit Trefferdaten siehst du hier den Verlauf.</p></div>`;
+  if (pts.length < 2) return `<div class="spark"><span class="lbl">Headshot % per match</span><p class="muted small">The trend shows up after two matches with hit data.</p></div>`;
   const max = Math.max(30, ...pts), W = 240, H = 60;
   const xy = pts.map((p, i) => [(i * W / (pts.length - 1)).toFixed(1), (H - p / max * H).toFixed(1)]);
   const line = xy.map(p => p.join(",")).join(" ");
-  return `<div class="spark"><span class="lbl">Headshot-Quote je Match (letzte ${pts.length})</span>
-    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Headshot-Quote der letzten ${pts.length} Matches, zuletzt ${pts[pts.length - 1]} Prozent">
+  return `<div class="spark"><span class="lbl">Headshot % per match (last ${pts.length})</span>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Headshot rate of the last ${pts.length} matches, most recently ${pts[pts.length - 1]} percent">
     <polygon points="0,${H} ${line} ${W},${H}" class="area"/><polyline points="${line}" class="ln"/></svg></div>`;
 }
 
@@ -231,34 +231,34 @@ function heatmap(list) {
   let cells = "";
   for (let d = new Date(start); d <= today; d.setDate(d.getDate() + 1)) {
     const e = per.get(d.getTime()), lvl = !e ? 0 : Math.min(4, e.n);
-    const label = `${d.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })}: ${e ? `${e.n} ${e.n === 1 ? "Match" : "Matches"} (${e.w} S / ${e.l} N)` : "keine Matches"}`;
+    const label = `${d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}: ${e ? `${e.n} ${e.n === 1 ? "match" : "matches"} (${e.w} W / ${e.l} L)` : "no matches"}`;
     cells += `<i class="h${lvl}" title="${label}"></i>`;
   }
-  return `<div class="heat" role="img" aria-label="Matches pro Tag in den letzten 15 Wochen">
-    <div class="heat-days" aria-hidden="true"><span>Mo</span><span></span><span>Mi</span><span></span><span>Fr</span><span></span><span>So</span></div>
+  return `<div class="heat" role="img" aria-label="Matches per day over the last 15 weeks">
+    <div class="heat-days" aria-hidden="true"><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span>Sun</span></div>
     <div class="heat-grid">${cells}</div></div>
-    <div class="heat-legend" aria-hidden="true">weniger <i class="h0"></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i> mehr</div>`;
+    <div class="heat-legend" aria-hidden="true">less <i class="h0"></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i> more</div>`;
 }
 
 function sideHTML(list, a) {
   const { cur, peak } = rankInfo();
-  const p = x => a.hits ? nf(100 * x / a.hits, 1) + " %" : "–", h = x => a.hits ? nf(x) + " Treffer" : "";
-  return `<section class="blk" aria-labelledby="h-rank"><div class="blk-head"><h2 id="h-rank">Rang</h2></div>
+  const p = x => a.hits ? nf(100 * x / a.hits, 1) + "%" : "–", h = x => a.hits ? nf(x) + " hits" : "";
+  return `<section class="blk" aria-labelledby="h-rank"><div class="blk-head"><h2 id="h-rank">Rating</h2></div>
       <div class="card flush rankcard">
         <div class="rk now">${cur ? rankImg(cur, "rank-md") : `<span class="rank-md none" aria-hidden="true"></span>`}
-          <div><span class="lbl">Aktuell</span><b>${cur ? esc(rankName(cur)) : "Ohne Rang"}</b></div></div>
+          <div><span class="lbl">Current rating</span><b>${cur ? esc(rankName(cur)) : "Unranked"}</b></div></div>
         <div class="rk">${peak ? rankImg(peak, "rank-md") : `<span class="rank-md none" aria-hidden="true"></span>`}
-          <div><span class="lbl">Höchster aufgenommener Rang</span><b>${peak ? esc(rankName(peak)) : "–"}</b>
-          ${cur ? "" : `<span class="hint">Erscheint nach deinem ersten Competitive-Match.</span>`}</div></div>
+          <div><span class="lbl">Peak rating (recorded)</span><b>${peak ? esc(rankName(peak)) : "–"}</b>
+          ${cur ? "" : `<span class="hint">Shows up after your first competitive match.</span>`}</div></div>
       </div></section>
-    <section class="blk" aria-labelledby="h-acc"><div class="blk-head"><h2 id="h-acc">Genauigkeit</h2>
-        <span class="muted">${a.hits ? nf(a.hits) + " Treffer" : "keine Trefferdaten"}</span></div>
+    <section class="blk" aria-labelledby="h-acc"><div class="blk-head"><h2 id="h-acc">Accuracy</h2>
+        <span class="muted">${a.hits ? nf(a.hits) + " hits" : "no hit data"}</span></div>
       <div class="card"><div class="acc">${body(a)}<table class="acc-t">
-        <tr><th>Kopf</th><td>${p(a.head)}</td><td class="muted">${h(a.head)}</td></tr>
-        <tr><th>Körper</th><td class="${a.hits ? "good" : ""}">${p(a.body)}</td><td class="muted">${h(a.body)}</td></tr>
-        <tr><th>Beine</th><td>${p(a.legs)}</td><td class="muted">${h(a.legs)}</td></tr></table></div>
+        <tr><th>Head</th><td>${p(a.head)}</td><td class="muted">${h(a.head)}</td></tr>
+        <tr><th>Body</th><td class="${a.hits ? "good" : ""}">${p(a.body)}</td><td class="muted">${h(a.body)}</td></tr>
+        <tr><th>Legs</th><td>${p(a.legs)}</td><td class="muted">${h(a.legs)}</td></tr></table></div>
       ${sparkline(list)}</div></section>
-    <section class="blk grow" aria-labelledby="h-act"><div class="blk-head"><h2 id="h-act">Aktivität</h2><span class="muted">letzte 15 Wochen</span></div>
+    <section class="blk grow" aria-labelledby="h-act"><div class="blk-head"><h2 id="h-act">Activity</h2><span class="muted">last 15 weeks</span></div>
       <div class="card">${heatmap(list)}</div></section>`;
 }
 
@@ -271,22 +271,22 @@ function amHTML(list) {
     mates.set(name, e);
   }
   const topMates = [...mates.entries()].filter(([, e]) => e.n >= 2).sort((x, y) => y[1].n - x[1].n).slice(0, 8);
-  return `<section class="blk" aria-labelledby="h-agents"><div class="blk-head"><h2 id="h-agents">Agenten</h2><span class="muted">${agents.length} gespielt</span></div>
+  return `<section class="blk" aria-labelledby="h-agents"><div class="blk-head"><h2 id="h-agents">Agents</h2><span class="muted">${agents.length} played</span></div>
       <div class="card flush fill" tabindex="0">${agentTable(agents, "big")}</div></section>
     <div class="am-right">
-      <section class="blk grow" aria-labelledby="h-maps"><div class="blk-head"><h2 id="h-maps">Maps</h2><span class="muted">${maps.length} gespielt</span></div>
-        <div class="card flush fill" tabindex="0">${maps.length ? `<table class="tbl"><thead><tr><th>Map</th><th class="num">Matches</th><th class="num">S – N</th><th class="num">Sieg %</th><th class="num">K/D</th><th class="num opt">ACS</th></tr></thead><tbody>
+      <section class="blk grow" aria-labelledby="h-maps"><div class="blk-head"><h2 id="h-maps">Maps</h2><span class="muted">${maps.length} played</span></div>
+        <div class="card flush fill" tabindex="0">${maps.length ? `<table class="tbl"><thead><tr><th>Map</th><th class="num">Matches</th><th class="num">W – L</th><th class="num">Win %</th><th class="num">K/D</th><th class="num opt">ACS</th></tr></thead><tbody>
         ${maps.map(g => { const s = g.s, t = s.w + s.l; return `<tr><td><b>${esc(g.key)}</b></td><td class="num">${s.n}</td>
           <td class="num">${t ? `<span class="good">${s.w}</span> – <span class="bad">${s.l}</span>` : "–"}</td>
           <td class="num">${t ? `<span class="wbar"><i style="width:${100 * s.w / t}%"></i></span>${pctOf(s.w, t)}` : "–"}</td>
           <td class="num">${ratio(s.k, s.d)}</td><td class="num opt">${s.rounds ? nf(s.ACS) : "–"}</td></tr>`; }).join("")}
-        </tbody></table>` : `<p class="muted">Für diese Auswahl gibt es noch keine Matchdaten.</p>`}</div></section>
-      <section class="blk" aria-labelledby="h-mates"><div class="blk-head"><h2 id="h-mates">Mitspieler</h2><span class="muted">mindestens 2 gemeinsame Matches</span></div>
+        </tbody></table>` : `<p class="muted">No match data for this selection yet.</p>`}</div></section>
+      <section class="blk" aria-labelledby="h-mates"><div class="blk-head"><h2 id="h-mates">Teammates</h2><span class="muted">at least 2 matches together</span></div>
         <div class="card flush fill" tabindex="0">${topMates.length ? `<ul class="mates">${topMates.map(([name, e]) => { const [n, t] = name.split("#"); return `<li>
-          <span class="mn">${esc(n || "Unbekannt")}${t ? `<small>#${esc(t)}</small>` : ""}</span>
-          <span class="mv"><b>${e.n}</b><small>Matches</small></span>
-          <span class="mv"><b class="${e.w >= e.l ? "good" : "bad"}">${pctOf(e.w, e.w + e.l)}</b><small>Siege</small></span></li>`; }).join("")}</ul>`
-          : `<p class="muted pad">Hier steht, mit wem du am häufigsten im Team warst, sobald ihr zwei Matches zusammen gespielt habt.</p>`}</div></section>
+          <span class="mn">${esc(n || "Unknown")}${t ? `<small>#${esc(t)}</small>` : ""}</span>
+          <span class="mv"><b>${e.n}</b><small>matches</small></span>
+          <span class="mv"><b class="${e.w >= e.l ? "good" : "bad"}">${pctOf(e.w, e.w + e.l)}</b><small>wins</small></span></li>`; }).join("")}</ul>`
+          : `<p class="muted pad">Players you queue with show up here once you have played two matches together.</p>`}</div></section>
     </div>`;
 }
 
@@ -294,7 +294,7 @@ function amHTML(list) {
 function tags(m) {
   const t = [];
   if (m.mvp === "match") t.push(`<span class="mtag gold">MVP</span>`);
-  else if (m.mvp === "team") t.push(`<span class="mtag">Team-MVP</span>`);
+  else if (m.mvp === "team") t.push(`<span class="mtag">Team MVP</span>`);
   if (m.clutches) t.push(`<span class="mtag">Clutch${m.clutches > 1 ? " ×" + m.clutches : ""}</span>`);
   if (m.aces) t.push(`<span class="mtag gold">Ace${m.aces > 1 ? " ×" + m.aces : ""}</span>`);
   if (m.k4) t.push(`<span class="mtag">4K${m.k4 > 1 ? " ×" + m.k4 : ""}</span>`);
@@ -307,11 +307,11 @@ function col(label, value, cls = "", opt = false, kind = "") {
 function matchRow(v) {
   const d = new Date(v.started_at), m = v.match, r = result(v);
   const tint = m?.placement ? (r === "win" ? "win" : "") : r === "none" ? "" : r;
-  const pos = m ? (m.placement ? `${m.placement}. Platz` : m.position ? `${m.position}.` : "") : "";
+  const pos = m ? (m.placement ? `#${m.placement}` : m.position ? `#${m.position}` : "") : "";
   let score;
-  if (m?.placement) score = col("Platz", `${m.placement}.`, r === "win" ? "good" : "", false, "sc");
-  else if (r === "none") score = col("Ergebnis", "–", "dim", false, "sc");
-  else score = col("Ergebnis", `<span class="score ${r}">${v.ally} : ${v.enemy}</span>`, "", false, "sc");
+  if (m?.placement) score = col("Place", `#${m.placement}`, r === "win" ? "good" : "", false, "sc");
+  else if (r === "none") score = col("Result", "–", "dim", false, "sc");
+  else score = col("Result", `<span class="score ${r}">${v.ally} : ${v.enemy}</span>`, "", false, "sc");
   const dash = (label, opt) => col(label, "–", "dim", opt);
   return `<a class="mrow ${tint}" href="/vod?id=${encodeURIComponent(v.id)}">
     ${agentImg(v)}
@@ -329,8 +329,8 @@ function matchRow(v) {
 }
 
 function listHTML(list) {
-  if (!list.length) return vods.length ? `<p class="muted">Keine Matches für diese Auswahl.</p>`
-    : `<div class="empty"><p>Noch keine Aufnahmen. Installiere das <a href="/download">Windows-Programm</a> – sobald du ein Match startest, taucht es hier auf.</p></div>`;
+  if (!list.length) return vods.length ? `<p class="muted">No matches for this selection.</p>`
+    : `<div class="empty"><p>No recordings yet. Install the <a href="/download">Windows app</a>. Your matches show up here as soon as you start one.</p></div>`;
   const days = [];
   for (const v of list) {
     const label = dayLabel(new Date(v.started_at));
@@ -341,7 +341,7 @@ function listHTML(list) {
     const a = aggregate(day.vods);
     return `<section class="day"><div class="day-head">
       <h3>${esc(day.label)} <span class="cnt">${day.vods.length}</span></h3>
-      <span class="wl">${a.w + a.l ? `<span class="good">${a.w} S</span> / <span class="bad">${a.l} N</span>` : ""}</span>
+      <span class="wl">${a.w + a.l ? `<span class="good">${a.w} W</span> / <span class="bad">${a.l} L</span>` : ""}</span>
       <span class="opt"></span>
       ${a.n ? col("K/D", ratio(a.k, a.d, 1)) + col(`${a.k} K / ${a.d} D / ${a.as} A`, ratio(a.k + a.as, a.d) + " KDA") +
         col("DDΔ", a.rounds ? signed(Math.round(a.DD)) : "–", "", true) + col("HS%", a.hits ? nf(a.HS) : "–", "", true) +
@@ -361,8 +361,8 @@ function render() {
   $("#fp").hidden = !any;
   $("#agenten").hidden = !any;
   $("#am").innerHTML = any ? amHTML(list) : "";
-  $("#match-count").textContent = list.length ? `${list.length} ${list.length === 1 ? "Aufnahme" : "Aufnahmen"}` : "";
-  $("#am-count").textContent = a.n ? `aus ${a.n} ${a.n === 1 ? "Match" : "Matches"}` : "";
+  $("#match-count").textContent = list.length ? `${list.length} ${list.length === 1 ? "recording" : "recordings"}` : "";
+  $("#am-count").textContent = a.n ? `from ${a.n} ${a.n === 1 ? "match" : "matches"}` : "";
   $("#list").innerHTML = listHTML(list);
   fitRows();
 }
@@ -410,9 +410,9 @@ async function disk() {
   const d = await fetch("/api/disk").then(r => r.json()).catch(() => null);
   if (!d || !d.total) return;
   const gb = x => (x / (1 << 30)).toFixed(0);
-  $("#disk").innerHTML = `Speicher auf dem Pi: ${gb(d.free)} GB von ${gb(d.total)} GB frei
-    <meter min="0" max="${d.total}" value="${d.total - d.free}" aria-label="belegt"></meter><br>
-    Fällt der freie Platz unter ${gb(d.min_free)} GB, werden die ältesten Aufnahmen automatisch gelöscht.`;
+  $("#disk").innerHTML = `Storage on the Pi: ${gb(d.free)} GB of ${gb(d.total)} GB free
+    <meter min="0" max="${d.total}" value="${d.total - d.free}" aria-label="used"></meter><br>
+    When free space drops below ${gb(d.min_free)} GB, the oldest recordings are deleted automatically.`;
 }
 
 fetch("/api/ranks").then(r => r.json()).then(r => { ranks = r; if (vods.length) render(); }).catch(() => {});

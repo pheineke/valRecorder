@@ -162,7 +162,11 @@ func (s *MatchSource) fetchVersion() string {
 }
 
 func (s *MatchSource) pdGet(a pdAuth, path string) ([]byte, error) {
-	req, _ := http.NewRequest("GET", s.pdBase(a.shard)+path, nil)
+	return s.pdDo(a, "GET", path, nil)
+}
+
+func (s *MatchSource) pdDo(a pdAuth, method, path string, body io.Reader) ([]byte, error) {
+	req, _ := http.NewRequest(method, s.pdBase(a.shard)+path, body)
 	req.Header.Set("Authorization", "Bearer "+a.access)
 	req.Header.Set("X-Riot-Entitlements-JWT", a.entitlement)
 	req.Header.Set("X-Riot-ClientPlatform", base64.StdEncoding.EncodeToString([]byte(clientPlatform)))
@@ -212,9 +216,94 @@ func (s *MatchSource) Details(id string) (json.RawMessage, error) {
 	return s.pdGet(a, "/match-details/v1/matches/"+id)
 }
 
+// playerName is a Riot ID (Name#Tag).
+type playerName struct{ Name, Tag string }
+
+// Names resolves Riot IDs: match-details come without them.
+func (s *MatchSource) Names(puuids []string) (map[string]playerName, error) {
+	s.mu.Lock()
+	a := s.auth
+	s.mu.Unlock()
+	if a.access == "" {
+		return nil, errors.New("not authenticated")
+	}
+	ids, _ := json.Marshal(puuids)
+	b, err := s.pdDo(a, "PUT", "/name-service/v2/players", strings.NewReader(string(ids)))
+	if err != nil {
+		return nil, err
+	}
+	var l []struct {
+		Subject  string `json:"Subject"`
+		GameName string `json:"GameName"`
+		TagLine  string `json:"TagLine"`
+	}
+	if err := json.Unmarshal(b, &l); err != nil {
+		return nil, err
+	}
+	names := map[string]playerName{}
+	for _, x := range l {
+		if x.GameName != "" {
+			names[x.Subject] = playerName{x.GameName, x.TagLine}
+		}
+	}
+	return names, nil
+}
+
+func decodeMatch(raw json.RawMessage) (map[string]any, []map[string]any) {
+	var m map[string]any
+	d := json.NewDecoder(strings.NewReader(string(raw)))
+	d.UseNumber() // keep timestamps exact
+	if d.Decode(&m) != nil {
+		return nil, nil
+	}
+	list, _ := m["players"].([]any)
+	var players []map[string]any
+	for _, x := range list {
+		if p, ok := x.(map[string]any); ok {
+			players = append(players, p)
+		}
+	}
+	return m, players
+}
+
+// playerIDs lists the puuids of a match's players.
+func playerIDs(raw json.RawMessage) []string {
+	_, players := decodeMatch(raw)
+	var ids []string
+	for _, p := range players {
+		if id, _ := p["subject"].(string); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// fillNames writes Riot IDs into players that have none.
+func fillNames(raw json.RawMessage, names map[string]playerName) json.RawMessage {
+	m, players := decodeMatch(raw)
+	changed := false
+	for _, p := range players {
+		id, _ := p["subject"].(string)
+		have, _ := p["gameName"].(string)
+		if n, ok := names[id]; ok && have == "" {
+			p["gameName"], p["tagLine"] = n.Name, n.Tag
+			changed = true
+		}
+	}
+	if !changed {
+		return raw
+	}
+	out, err := json.Marshal(m)
+	if err != nil {
+		return raw
+	}
+	return out
+}
+
 type matchFetcher interface {
 	History(n int) (string, []histEntry, error)
 	Details(id string) (json.RawMessage, error)
+	Names(puuids []string) (map[string]playerName, error)
 }
 
 // MatchSyncer attaches match data to the Pi's VODs that lack it.
@@ -260,8 +349,17 @@ func (m *MatchSyncer) SyncOnce() (int, error) {
 		m.lastTry, m.giveUp = map[string]time.Time{}, map[string]bool{}
 	}
 	var todo []vodInfo
+	nameless := map[string]bool{} // synced before, but without player names
 	for _, v := range vods {
 		hasMatch := len(v.Match) > 0 && string(v.Match) != "null"
+		if hasMatch {
+			var ms struct {
+				Name string `json:"name"`
+			}
+			if json.Unmarshal(v.Match, &ms) == nil && ms.Name == "" {
+				hasMatch, nameless[v.ID] = false, true
+			}
+		}
 		if v.Source != "client" || hasMatch || v.Status == "recording" || m.giveUp[v.ID] ||
 			now.Sub(v.StartedAt) > syncMaxAge || now.Sub(m.lastTry[v.ID]) < syncRetry {
 			continue
@@ -292,6 +390,14 @@ func (m *MatchSyncer) SyncOnce() (int, error) {
 		if err != nil {
 			continue // not processed yet; retried later
 		}
+		names, _ := m.Src.Names(playerIDs(raw))
+		if nameless[v.ID] && names[puuid].Name == "" {
+			m.mu.Lock()
+			m.giveUp[v.ID] = true // nothing new to add; tried again after a restart
+			m.mu.Unlock()
+			continue
+		}
+		raw = fillNames(raw, names)
 		body := map[string]any{"puuid": puuid, "match": raw}
 		err = m.Pi.do("PUT", "/api/vods/"+v.ID+"/match", jsonBody(body), nil, nil)
 		var he *HTTPError

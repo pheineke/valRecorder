@@ -85,6 +85,14 @@ func fakeRiot(t *testing.T) (*MatchSource, *int) {
 		case r.URL.Path == "/match-details/v1/matches/m1":
 			detailsCalls++
 			fmt.Fprint(w, `{"matchInfo":{"matchId":"m1"}}`)
+		case r.Method == "PUT" && r.URL.Path == "/name-service/v2/players":
+			var ids []string
+			_ = json.NewDecoder(r.Body).Decode(&ids)
+			if len(ids) != 1 || ids[0] != me {
+				w.WriteHeader(400)
+				return
+			}
+			fmt.Fprint(w, `[{"Subject":"`+me+`","GameName":"Player","TagLine":"TEST"}]`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -128,8 +136,16 @@ type fakeFetcher struct {
 	history []histEntry
 	details map[string]string
 	err     error
+
+	names     map[string]playerName
+	namesErr  error
+	nameCalls int
 }
 
+func (f *fakeFetcher) Names(ids []string) (map[string]playerName, error) {
+	f.nameCalls++
+	return f.names, f.namesErr
+}
 func (f *fakeFetcher) History(int) (string, []histEntry, error) { return me, f.history, f.err }
 func (f *fakeFetcher) Details(id string) (json.RawMessage, error) {
 	if d, ok := f.details[id]; ok {
@@ -220,5 +236,76 @@ func TestMatchSyncerRetriesLaterAndStopsWhenNothingToDo(t *testing.T) {
 	f2 := &fakeFetcher{err: fmt.Errorf("riot client not running")}
 	if n, err := (&MatchSyncer{Pi: empty, Src: f2, Now: time.Now}).SyncOnce(); n != 0 || err != nil {
 		t.Fatalf("idle sync: %d %v", n, err)
+	}
+}
+
+func TestMatchSourceNames(t *testing.T) {
+	src, _ := fakeRiot(t)
+	if _, _, err := src.History(1); err != nil {
+		t.Fatal(err)
+	}
+	names, err := src.Names([]string{me})
+	if err != nil || names[me] != (playerName{"Player", "TEST"}) {
+		t.Fatalf("names %+v, err %v", names, err)
+	}
+}
+
+// Riot's match-details come without player names: they are filled in from
+// the name service, without touching anything else in the document.
+func TestFillNames(t *testing.T) {
+	raw := json.RawMessage(`{"matchInfo":{"matchId":"m1","gameStartMillis":1765111295123},"players":[` +
+		`{"subject":"` + me + `","gameName":"","tagLine":""},{"subject":"other","gameName":"Keep","tagLine":"me"},{"subject":"unknown","gameName":""}]}`)
+	if ids := playerIDs(raw); len(ids) != 3 || ids[0] != me {
+		t.Fatalf("ids %v", ids)
+	}
+	out := fillNames(raw, map[string]playerName{me: {"Player", "TEST"}, "other": {"New", "x"}})
+	var m struct {
+		MatchInfo struct {
+			GameStartMillis int64 `json:"gameStartMillis"`
+		} `json:"matchInfo"`
+		Players []struct{ Subject, GameName, TagLine string } `json:"players"`
+	}
+	if err := json.Unmarshal(out, &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.MatchInfo.GameStartMillis != 1765111295123 || m.Players[0].GameName != "Player" || m.Players[0].TagLine != "TEST" ||
+		m.Players[1].GameName != "Keep" || m.Players[2].GameName != "" {
+		t.Fatalf("filled %s", out)
+	}
+	if string(fillNames(json.RawMessage(`not json`), nil)) != "not json" {
+		t.Fatal("broken input must pass through")
+	}
+}
+
+func TestMatchSyncerAddsNamesAndBackfillsNamelessVODs(t *testing.T) {
+	now := time.Date(2026, 12, 7, 16, 0, 0, 0, time.UTC)
+	start := now.Add(-time.Hour)
+	vod := func(id string, match any) map[string]any {
+		return map[string]any{"id": id, "source": "client", "status": "ready", "started_at": start, "match": match}
+	}
+	pi, api := newFakePi(t, []map[string]any{
+		vod("nameless", map[string]any{"kills": 3}),                // synced before names existed
+		vod("named", map[string]any{"kills": 3, "name": "Player#TEST"}),
+	})
+	f := &fakeFetcher{history: []histEntry{{MatchID: "m1", GameStartTime: start.Add(90 * time.Second).UnixMilli()}},
+		details: map[string]string{"m1": `{"matchInfo":{"matchId":"m1"},"players":[{"subject":"` + me + `","gameName":"","tagLine":""}]}`},
+		names:   map[string]playerName{me: {"Player", "TEST"}}}
+	s := &MatchSyncer{Pi: api, Src: f, Now: func() time.Time { return now }}
+	if n, err := s.SyncOnce(); n != 1 || err != nil {
+		t.Fatalf("synced %d, err %v", n, err)
+	}
+	pi.mu.Lock()
+	body, count := pi.puts["nameless"], len(pi.puts)
+	pi.mu.Unlock()
+	if count != 1 || !strings.Contains(body, `"gameName":"Player"`) || !strings.Contains(body, `"tagLine":"TEST"`) {
+		t.Fatalf("puts %v", pi.puts)
+	}
+
+	// Name service down: an already synced VOD is left alone, not re-uploaded forever.
+	pi2, api2 := newFakePi(t, []map[string]any{vod("nameless", map[string]any{"kills": 3})})
+	f2 := &fakeFetcher{history: f.history, details: f.details, namesErr: fmt.Errorf("down")}
+	s2 := &MatchSyncer{Pi: api2, Src: f2, Now: func() time.Time { return now }}
+	if n, _ := s2.SyncOnce(); n != 0 || len(pi2.puts) != 0 || !s2.gaveUp("nameless") {
+		t.Fatalf("backfill without names: n=%d puts=%v", n, pi2.puts)
 	}
 }

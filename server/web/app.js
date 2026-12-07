@@ -1,8 +1,12 @@
 // Shared helpers for all pages.
 const $ = (s, el = document) => el.querySelector(s);
+// Pages marked <html lang="en"> (the dashboard) get English labels.
+const EN = document.documentElement.lang === "en";
+const LOCALE = EN ? "en-GB" : "de-DE";
 
 function header(active) {
-  const links = [["/", "Aufnahmen"], ["/download", "Programm"], ["/settings", "Einstellungen"]];
+  const links = EN ? [["/", "Recordings"], ["/download", "App"], ["/settings", "Settings"]]
+    : [["/", "Aufnahmen"], ["/download", "Programm"], ["/settings", "Einstellungen"]];
   const nav = links.map(([href, t]) =>
     `<a href="${href}"${href === active ? ' aria-current="page"' : ""}>${t}</a>`).join("");
   document.body.insertAdjacentHTML("afterbegin",
@@ -24,15 +28,15 @@ function fmtSize(b) {
   return b > 1 << 30 ? (b / (1 << 30)).toFixed(1).replace(".", ",") + " GB" : Math.round(b / (1 << 20)) + " MB";
 }
 
-function fmtTime(d) { return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); }
+function fmtTime(d) { return d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" }); }
 
 function dayLabel(d) {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const day = new Date(d); day.setHours(0, 0, 0, 0);
   const diff = Math.round((today - day) / 86400000);
-  if (diff === 0) return "Heute";
-  if (diff === 1) return "Gestern";
-  return d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: today.getFullYear() === d.getFullYear() ? undefined : "numeric" });
+  if (diff === 0) return EN ? "Today" : "Heute";
+  if (diff === 1) return EN ? "Yesterday" : "Gestern";
+  return d.toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long", year: today.getFullYear() === d.getFullYear() ? undefined : "numeric" });
 }
 
 function result(v) {
@@ -52,15 +56,15 @@ function scoreHTML(v) {
 
 function statusBadge(v) {
   if (v.status === "recording") return `<span class="badge live"><span class="dot"></span>LIVE</span>`;
-  if (v.status === "finalizing") return `<span class="badge busy">wird fertiggestellt</span>`;
-  if (v.status === "error") return `<span class="badge err">Fehler</span>`;
+  if (v.status === "finalizing") return `<span class="badge busy">${EN ? "finalizing" : "wird fertiggestellt"}</span>`;
+  if (v.status === "error") return `<span class="badge err">${EN ? "Error" : "Fehler"}</span>`;
   return "";
 }
 
 function title(v) { return v.map || (v.source === "obs" ? "OBS-Stream" : "Valorant"); }
 
 const queueNames = { competitive: "Competitive", unrated: "Unrated", deathmatch: "Deathmatch", swiftplay: "Swiftplay",
-  spikerush: "Spike Rush", ggteam: "Escalation", hurm: "Team Deathmatch", premier: "Premier", newmap: "Neue Map" };
+  spikerush: "Spike Rush", ggteam: "Escalation", hurm: "Team Deathmatch", premier: "Premier", newmap: EN ? "New Map" : "Neue Map" };
 function modeName(v) { return queueNames[v.match?.queue] || v.mode || ""; }
 function agentImg(v, cls = "agent") {
   if (v.match?.agent) return `<img class="${cls}" src="/agents/${esc(v.match.agent)}.png" alt="${esc(v.match.agent_name || "Agent")}" loading="lazy">`;

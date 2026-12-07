@@ -1,7 +1,7 @@
 package main
 
 // Rank icons and player cards from valorant-api.com, cached in DATA_DIR/media
-// (GET /api/ranks, /ranks/{tier}.png, /cards/{uuid}.png).
+// (GET /api/ranks, /ranks/{tier}.png, /cards/{uuid}.png, /cards/small/{uuid}.png).
 
 import (
 	"encoding/json"
@@ -170,6 +170,10 @@ func (srv *Server) serveCard(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	p, err := srv.media.fetch(srv.media.cdn+"/playercards/"+id+"/wideart.png", filepath.Join(srv.media.dir, "card-"+id+".png"), false)
+	art, name := "wideart", "card-"+id+".png" // the banner
+	if strings.HasPrefix(r.URL.Path, "/cards/small/") {
+		art, name = "smallart", "card-small-"+id+".png" // the square profile picture
+	}
+	p, err := srv.media.fetch(srv.media.cdn+"/playercards/"+id+"/"+art+".png", filepath.Join(srv.media.dir, name), false)
 	srv.serveImage(w, r, p, err)
 }
