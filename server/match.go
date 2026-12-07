@@ -248,7 +248,17 @@ func (srv *Server) getMatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	srv.nameAgents(&s, lines)
-	writeJSON(w, map[string]any{"summary": s, "players": lines})
+	d, err := matchDetails(raw, m.Puuid)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if srv.agents != nil {
+		for i := range d.Duels {
+			d.Duels[i].AgentName = srv.agents.Name(d.Duels[i].Agent)
+		}
+	}
+	writeJSON(w, map[string]any{"summary": s, "players": lines, "rounds": d.Rounds, "stats": d.Stats, "duels": d.Duels})
 }
 
 // rebuildMatches re-derives every stored summary (after a parser fix).

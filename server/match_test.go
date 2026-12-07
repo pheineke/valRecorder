@@ -140,8 +140,9 @@ func TestPutMatchStoresSummaryAndScoreboard(t *testing.T) {
 	var detail struct {
 		Summary MatchSummary `json:"summary"`
 		Players []PlayerLine `json:"players"`
+		Rounds  []RoundLine  `json:"rounds"`
 	}
-	if c := doJSON(t, "GET", ts.URL+"/api/vods/"+m.ID+"/match", nil, &detail); c != 200 || len(detail.Players) != 10 || detail.Players[0].AgentName != "Jett" {
+	if c := doJSON(t, "GET", ts.URL+"/api/vods/"+m.ID+"/match", nil, &detail); c != 200 || len(detail.Players) != 10 || detail.Players[0].AgentName != "Jett" || len(detail.Rounds) != 20 {
 		t.Fatalf("GET match %d %+v", c, detail)
 	}
 
@@ -201,5 +202,64 @@ func TestAgentIconIsCached(t *testing.T) {
 		if resp, _ := http.Get(ts.URL + bad); resp.StatusCode != 404 {
 			t.Errorf("%s: %d, want 404", bad, resp.StatusCode)
 		}
+	}
+}
+
+// Hand-made 5-round swiftplay match (half time after 4 rounds); expected
+// values worked out by hand in testdata/match_rounds.json.
+func TestMatchDetailsRoundsAndStats(t *testing.T) {
+	d, err := matchDetails(readFixture(t, "match_rounds.json"), me)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type r struct {
+		win          bool
+		end, side    string
+		kills, dmg   int
+		died, fk, fd bool
+		loadout      int
+	}
+	want := []r{
+		{true, "Eliminated", "defense", 1, 150, false, true, false, 800},
+		{false, "Bomb detonated", "defense", 0, 40, true, false, true, 2900},
+		{false, "Eliminated", "defense", 0, 0, true, false, true, 1500},
+		{true, "Bomb defused", "defense", 2, 300, false, true, false, 3900},
+		{true, "Bomb detonated", "attack", 1, 160, false, false, false, 4700},
+	}
+	if len(d.Rounds) != len(want) {
+		t.Fatalf("%d rounds", len(d.Rounds))
+	}
+	for i, w := range want {
+		g := d.Rounds[i]
+		if g.N != i+1 || g.Win != w.win || g.End != w.end || g.Side != w.side || g.Kills != w.kills || g.Damage != w.dmg ||
+			g.Died != w.died || g.FirstKill != w.fk || g.FirstDeath != w.fd || g.Loadout != w.loadout {
+			t.Errorf("round %d: got %+v want %+v", i+1, g, w)
+		}
+	}
+	s := d.Stats
+	if s.ADR != 130 || s.DDDelta != 72 || s.KAST != 80 || s.FirstKills != 2 || s.FirstDeaths != 2 ||
+		s.DamageGiven != 650 || s.DamageTaken != 290 || s.Plants != 1 || s.Defuses != 1 || s.Multi[2] != 1 || s.Multi[3] != 0 {
+		t.Fatalf("stats %+v", s)
+	}
+	if !d.Rounds[1].Traded || d.Rounds[2].Traded {
+		t.Fatal("round 2: my killer died 2 s later (traded); round 3 not")
+	}
+	if len(d.Duels) != 2 {
+		t.Fatalf("duels %+v", d.Duels)
+	}
+	for _, du := range d.Duels {
+		if du.Kills != 2 || du.Deaths != 1 || (du.Name != "Foe#EUW" && du.Name != "Enemy#EUW") {
+			t.Errorf("duel %+v", du)
+		}
+	}
+}
+
+func TestMatchDetailsDeathmatchHasNoRounds(t *testing.T) {
+	d, err := matchDetails(readFixture(t, "match_dm.json"), me)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Rounds) != 0 || d.Stats.KAST != 0 {
+		t.Fatalf("deathmatch details %+v", d)
 	}
 }

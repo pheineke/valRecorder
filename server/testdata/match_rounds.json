@@ -1,0 +1,551 @@
+{
+ "matchInfo": {
+  "matchId": "22222222-2222-3333-4444-555555555555",
+  "mapId": "/Game/Maps/Ascent/Ascent",
+  "queueId": "swiftplay",
+  "gameLengthMillis": 600000
+ },
+ "players": [
+  {
+   "subject": "aaaaaaaa-0000-0000-0000-000000000001",
+   "gameName": "Player",
+   "tagLine": "EUW",
+   "teamId": "Blue",
+   "characterId": "add6443a-41bd-e414-f6ad-e58d267f4e95",
+   "competitiveTier": 12,
+   "stats": {
+    "score": 1070,
+    "roundsPlayed": 5,
+    "kills": 4,
+    "deaths": 2,
+    "assists": 1
+   }
+  },
+  {
+   "subject": "aaaaaaaa-0000-0000-0000-000000000002",
+   "gameName": "Mate",
+   "tagLine": "EUW",
+   "teamId": "Blue",
+   "characterId": "569fdd95-4d10-43ab-ca70-79becc718b46",
+   "competitiveTier": 12,
+   "stats": {
+    "score": 800,
+    "roundsPlayed": 5,
+    "kills": 3,
+    "deaths": 2,
+    "assists": 1
+   }
+  },
+  {
+   "subject": "cccccccc-0000-0000-0000-000000000003",
+   "gameName": "Foe",
+   "tagLine": "EUW",
+   "teamId": "Red",
+   "characterId": "569fdd95-4d10-43ab-ca70-79becc718b46",
+   "competitiveTier": 12,
+   "stats": {
+    "score": 500,
+    "roundsPlayed": 5,
+    "kills": 2,
+    "deaths": 3,
+    "assists": 0
+   }
+  },
+  {
+   "subject": "cccccccc-0000-0000-0000-000000000004",
+   "gameName": "Enemy",
+   "tagLine": "EUW",
+   "teamId": "Red",
+   "characterId": "569fdd95-4d10-43ab-ca70-79becc718b46",
+   "competitiveTier": 12,
+   "stats": {
+    "score": 700,
+    "roundsPlayed": 5,
+    "kills": 3,
+    "deaths": 3,
+    "assists": 0
+   }
+  }
+ ],
+ "teams": [
+  {
+   "teamId": "Blue",
+   "won": true,
+   "roundsWon": 3
+  },
+  {
+   "teamId": "Red",
+   "won": false,
+   "roundsWon": 2
+  }
+ ],
+ "roundResults": [
+  {
+   "roundNum": 0,
+   "roundResult": "Eliminated",
+   "winningTeam": "Blue",
+   "playerStats": [
+    {
+     "subject": "aaaaaaaa-0000-0000-0000-000000000001",
+     "kills": [
+      {
+       "roundTime": 10000,
+       "killer": "aaaaaaaa-0000-0000-0000-000000000001",
+       "victim": "cccccccc-0000-0000-0000-000000000003",
+       "assistants": [],
+       "finishingDamage": {
+        "damageType": "Weapon"
+       }
+      }
+     ],
+     "damage": [
+      {
+       "receiver": "cccccccc-0000-0000-0000-000000000003",
+       "damage": 150,
+       "legshots": 0,
+       "bodyshots": 3,
+       "headshots": 1
+      }
+     ],
+     "score": 250,
+     "economy": {
+      "loadoutValue": 800,
+      "spent": 800,
+      "remaining": 0
+     }
+    },
+    {
+     "subject": "aaaaaaaa-0000-0000-0000-000000000002",
+     "kills": [
+      {
+       "roundTime": 20000,
+       "killer": "aaaaaaaa-0000-0000-0000-000000000002",
+       "victim": "cccccccc-0000-0000-0000-000000000004",
+       "assistants": [],
+       "finishingDamage": {
+        "damageType": "Weapon"
+       }
+      }
+     ],
+     "damage": [
+      {
+       "receiver": "cccccccc-0000-0000-0000-000000000004",
+       "damage": 150,
+       "legshots": 0,
+       "bodyshots": 3,
+       "headshots": 1
+      }
+     ],
+     "score": 0,
+     "economy": {
+      "loadoutValue": 0,
+      "spent": 0,
+      "remaining": 0
+     }
+    },
+    {
+     "subject": "cccccccc-0000-0000-0000-000000000003",
+     "kills": [],
+     "damage": [],
+     "score": 0,
+     "economy": {
+      "loadoutValue": 0,
+      "spent": 0,
+      "remaining": 0
+     }
+    },
+    {
+     "subject": "cccccccc-0000-0000-0000-000000000004",
+     "kills": [],
+     "damage": [],
+     "score": 0,
+     "economy": {
+      "loadoutValue": 0,
+      "spent": 0,
+      "remaining": 0
+     }
+    }
+   ]
+  },
+  {
+   "roundNum": 1,
+   "roundResult": "Bomb detonated",
+   "winningTeam": "Red",
+   "bombPlanter": "cccccccc-0000-0000-0000-000000000003",
+   "playerStats": [
+    {
+     "subject": "aaaaaaaa-0000-0000-0000-000000000001",
+     "kills": [],
+     "damage": [
+      {
+       "receiver": "cccccccc-0000-0000-0000-000000000003",
+       "damage": 40,
+       "legshots": 0,
+       "bodyshots": 3,
+       "headshots": 1
+      }
+     ],
+     "score": 40,
+     "economy": {
+      "loadoutValue": 2900,
+      "spent": 2900,
+      "remaining": 0
+     }
+    },
+    {
+     "subject": "aaaaaaaa-0000-0000-0000-000000000002",
+     "kills": [
+      {
+       "roundTime": 7000,
+       "killer": "aaaaaaaa-0000-0000-0000-000000000002",
+       "victim": "cccccccc-0000-0000-0000-000000000003",
+       "assistants": [],
+       "finishingDamage": {
+        "damageType": "Weapon"
+       }
+      }
+     ],
+     "damage": [
+      {
+       "receiver": "cccccccc-0000-0000-0000-000000000003",
+       "damage": 110,
+       "legshots": 0,
+       "bodyshots": 3,
+       "headshots": 1
+      }
+     ],
+     "score": 0,
+     "economy": {
+      "loadoutValue": 0,
+      "spent": 0,
+      "remaining": 0
+     }
+    },
+    {
+     "subject": "cccccccc-0000-0000-0000-000000000003",
+     "kills": [
+      {
+       "roundTime": 5000,
+       "killer": "cccccccc-0000-0000-0000-000000000003",
+       "victim": "aaaaaaaa-0000-0000-0000-000000000001",
+       "assistants": [],
+       "finishingDamage": {
+        "damageType": "Weapon"
+       }
+      }
+     ],
+     "damage": [
+      {
+       "receiver": "aaaaaaaa-0000-0000-0000-000000000001",
+       "damage": 140,
+       "legshots": 0,
+       "bodyshots": 3,
+       "headshots": 1
+      }
+     ],
+     "score": 0,
+     "economy": {
+      "loadoutValue": 0,
+      "spent": 0,
+      "remaining": 0
+     }
+    },
+    {
+     "subject": "cccccccc-0000-0000-0000-000000000004",
+     "kills": [
+      {
+       "roundTime": 30000,
+       "killer": "cccccccc-0000-0000-0000-000000000004",
+       "victim": "aaaaaaaa-0000-0000-0000-000000000002",
+       "assistants": [],
+       "finishingDamage": {
+        "damageType": "Weapon"
+       }
+      }
+     ],
+     "damage": [
+      {
+       "receiver": "aaaaaaaa-0000-0000-0000-000000000002",
+       "damage": 150,
+       "legshots": 0,
+       "bodyshots": 3,
+       "headshots": 1
+      }
+     ],
+     "score": 0,
+     "economy": {
+      "loadoutValue": 0,
+      "spent": 0,
+      "remaining": 0
+     }
+    }
+   ]
+  },
+  {
+   "roundNum": 2,
+   "roundResult": "Eliminated",
+   "winningTeam": "Red",
+   "playerStats": [
+    {
+     "subject": "aaaaaaaa-0000-0000-0000-000000000001",
+     "kills": [],
+     "damage": [],
+     "score": 0,
+     "economy": {
+      "loadoutValue": 1500,
+      "spent": 1500,
+      "remaining": 0
+     }
+    },
+    {
+     "subject": "aaaaaaaa-0000-0000-0000-000000000002",
+     "kills": [],
+     "damage": [],
+     "score": 0,
+     "economy": {
+      "loadoutValue": 0,
+      "spent": 0,
+      "remaining": 0
+     }
+    },
+    {
+     "subject": "cccccccc-0000-0000-0000-000000000003",
+     "kills": [
+      {
+       "roundTime": 25000,
+       "killer": "cccccccc-0000-0000-0000-000000000003",
+       "victim": "aaaaaaaa-0000-0000-0000-000000000002",
+       "assistants": [],
+       "finishingDamage": {
+        "damageType": "Weapon"
+       }
+      }
+     ],
+     "damage": [
+      {
+       "receiver": "aaaaaaaa-0000-0000-0000-000000000002",
+       "damage": 150,
+       "legshots": 0,
+       "bodyshots": 3,
+       "headshots": 1
+      }
+     ],
+     "score": 0,
+     "economy": {
+      "loadoutValue": 0,
+      "spent": 0,
+      "remaining": 0
+     }
+    },
+    {
+     "subject": "cccccccc-0000-0000-0000-000000000004",
+     "kills": [
+      {
+       "roundTime": 15000,
+       "killer": "cccccccc-0000-0000-0000-000000000004",
+       "victim": "aaaaaaaa-0000-0000-0000-000000000001",
+       "assistants": [],
+       "finishingDamage": {
+        "damageType": "Weapon"
+       }
+      }
+     ],
+     "damage": [
+      {
+       "receiver": "aaaaaaaa-0000-0000-0000-000000000001",
+       "damage": 150,
+       "legshots": 0,
+       "bodyshots": 3,
+       "headshots": 1
+      }
+     ],
+     "score": 0,
+     "economy": {
+      "loadoutValue": 0,
+      "spent": 0,
+      "remaining": 0
+     }
+    }
+   ]
+  },
+  {
+   "roundNum": 3,
+   "roundResult": "Bomb defused",
+   "winningTeam": "Blue",
+   "bombDefuser": "aaaaaaaa-0000-0000-0000-000000000001",
+   "playerStats": [
+    {
+     "subject": "aaaaaaaa-0000-0000-0000-000000000001",
+     "kills": [
+      {
+       "roundTime": 12000,
+       "killer": "aaaaaaaa-0000-0000-0000-000000000001",
+       "victim": "cccccccc-0000-0000-0000-000000000003",
+       "assistants": [],
+       "finishingDamage": {
+        "damageType": "Weapon"
+       }
+      },
+      {
+       "roundTime": 18000,
+       "killer": "aaaaaaaa-0000-0000-0000-000000000001",
+       "victim": "cccccccc-0000-0000-0000-000000000004",
+       "assistants": [
+        "aaaaaaaa-0000-0000-0000-000000000002"
+       ],
+       "finishingDamage": {
+        "damageType": "Weapon"
+       }
+      }
+     ],
+     "damage": [
+      {
+       "receiver": "cccccccc-0000-0000-0000-000000000003",
+       "damage": 150,
+       "legshots": 0,
+       "bodyshots": 3,
+       "headshots": 1
+      },
+      {
+       "receiver": "cccccccc-0000-0000-0000-000000000004",
+       "damage": 150,
+       "legshots": 0,
+       "bodyshots": 3,
+       "headshots": 1
+      }
+     ],
+     "score": 480,
+     "economy": {
+      "loadoutValue": 3900,
+      "spent": 3900,
+      "remaining": 0
+     }
+    },
+    {
+     "subject": "aaaaaaaa-0000-0000-0000-000000000002",
+     "kills": [],
+     "damage": [],
+     "score": 0,
+     "economy": {
+      "loadoutValue": 0,
+      "spent": 0,
+      "remaining": 0
+     }
+    },
+    {
+     "subject": "cccccccc-0000-0000-0000-000000000003",
+     "kills": [],
+     "damage": [],
+     "score": 0,
+     "economy": {
+      "loadoutValue": 0,
+      "spent": 0,
+      "remaining": 0
+     }
+    },
+    {
+     "subject": "cccccccc-0000-0000-0000-000000000004",
+     "kills": [],
+     "damage": [],
+     "score": 0,
+     "economy": {
+      "loadoutValue": 0,
+      "spent": 0,
+      "remaining": 0
+     }
+    }
+   ]
+  },
+  {
+   "roundNum": 4,
+   "roundResult": "Bomb detonated",
+   "winningTeam": "Blue",
+   "bombPlanter": "aaaaaaaa-0000-0000-0000-000000000001",
+   "playerStats": [
+    {
+     "subject": "aaaaaaaa-0000-0000-0000-000000000001",
+     "kills": [
+      {
+       "roundTime": 40000,
+       "killer": "aaaaaaaa-0000-0000-0000-000000000001",
+       "victim": "cccccccc-0000-0000-0000-000000000004",
+       "assistants": [],
+       "finishingDamage": {
+        "damageType": "Weapon"
+       }
+      }
+     ],
+     "damage": [
+      {
+       "receiver": "cccccccc-0000-0000-0000-000000000004",
+       "damage": 160,
+       "legshots": 0,
+       "bodyshots": 3,
+       "headshots": 1
+      }
+     ],
+     "score": 300,
+     "economy": {
+      "loadoutValue": 4700,
+      "spent": 4700,
+      "remaining": 0
+     }
+    },
+    {
+     "subject": "aaaaaaaa-0000-0000-0000-000000000002",
+     "kills": [
+      {
+       "roundTime": 8000,
+       "killer": "aaaaaaaa-0000-0000-0000-000000000002",
+       "victim": "cccccccc-0000-0000-0000-000000000003",
+       "assistants": [
+        "aaaaaaaa-0000-0000-0000-000000000001"
+       ],
+       "finishingDamage": {
+        "damageType": "Weapon"
+       }
+      }
+     ],
+     "damage": [
+      {
+       "receiver": "cccccccc-0000-0000-0000-000000000003",
+       "damage": 150,
+       "legshots": 0,
+       "bodyshots": 3,
+       "headshots": 1
+      }
+     ],
+     "score": 0,
+     "economy": {
+      "loadoutValue": 0,
+      "spent": 0,
+      "remaining": 0
+     }
+    },
+    {
+     "subject": "cccccccc-0000-0000-0000-000000000003",
+     "kills": [],
+     "damage": [],
+     "score": 0,
+     "economy": {
+      "loadoutValue": 0,
+      "spent": 0,
+      "remaining": 0
+     }
+    },
+    {
+     "subject": "cccccccc-0000-0000-0000-000000000004",
+     "kills": [],
+     "damage": [],
+     "score": 0,
+     "economy": {
+      "loadoutValue": 0,
+      "spent": 0,
+      "remaining": 0
+     }
+    }
+   ]
+  }
+ ],
+ "kills": []
+}

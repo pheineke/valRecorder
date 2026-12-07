@@ -8,7 +8,7 @@
 <link rel="icon" href="/favicon.svg">
 </head>
 <body>
-<main id="main">
+<main id="main" class="vodpage">
   <p class="muted">Lade …</p>
 </main>
 <script src="/app.js"></script>
@@ -16,7 +16,23 @@
 <script>
 header("");
 const id = new URLSearchParams(location.search).get("id");
-let vod, video, mic, hls, mode;
+let vod, video, mic, hls, mode, match = null;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const svg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const icons = {
+  download: svg('<path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/>'),
+  micOff: svg('<path d="M9 9v2a3 3 0 0 0 5 2.2M15 9.3V5a3 3 0 0 0-5.9-.7M19 11a7 7 0 0 1-1.2 3.9M5 11a7 7 0 0 0 11.6 5.3M12 18v3M3 3l18 18"/>'),
+  mic: svg('<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
+  trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+  chevron: `<svg viewBox="0 0 44 20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M3 4l19 12L41 4"/></svg>`,
+  Eliminated: svg('<path d="M12 3a7 7 0 0 0-7 7c0 2.4 1.2 4 3 5v3h8v-3c1.8-1 3-2.6 3-5a7 7 0 0 0-7-7z"/><circle cx="9.5" cy="10.5" r="1.3"/><circle cx="14.5" cy="10.5" r="1.3"/><path d="M10 21h4"/>'),
+  "Bomb detonated": svg('<circle cx="11" cy="14" r="7"/><path d="M15 8l3-3M18 2v2M21 5h-2"/>'),
+  "Bomb defused": svg('<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6l8-3z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>'),
+  "Round timer expired": svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>'),
+};
+const endName = { Eliminated: "Alle ausgeschaltet", "Bomb detonated": "Spike explodiert", "Bomb defused": "Spike entschärft",
+  "Round timer expired": "Zeit abgelaufen", Surrendered: "Aufgegeben" };
 
 async function fetchVod() {
   const r = await fetch("/api/vods/" + encodeURIComponent(id));
@@ -30,46 +46,59 @@ function roundsHTML(v) {
     const cls = r.ally > pa ? "w" : r.enemy > pe ? "l" : "";
     const won = cls === "w" ? "gewonnen" : cls === "l" ? "verloren" : "";
     pa = r.ally; pe = r.enemy;
-    return `<li><button class="${cls}" data-t="${r.t}" title="Runde ${i + 1} ${won} (${r.ally}:${r.enemy})"
+    return `<li><button class="${cls}" data-i="${i}" title="Runde ${i + 1} ${won} (${r.ally}:${r.enemy})"
       aria-label="Zu Runde ${i + 1} springen, ${won}">${i + 1}</button></li>`;
   }).join("");
-  return `<ol class="rounds" id="rounds">${items}</ol>
-    <p class="legend">Runden: Klick springt zum Rundenstart. Türkis = gewonnen, Koralle = verloren.</p>`;
+  return `<ol class="rounds" id="rounds" aria-label="Runden im Video">${items}</ol>`;
 }
 
 // Round i starts where round i-1 ended (first round starts at 0).
 function roundStart(i) { return i === 0 ? 0 : vod.rounds[i - 1].t; }
+function canSeek(i) { return video && vod.rounds && i < vod.rounds.length; }
+function seekRound(i) {
+  if (!canSeek(i)) return;
+  video.currentTime = Math.max(0, roundStart(i) - 2);
+  video.play();
+}
 
 function render(v) {
   const d = new Date(v.started_at);
   const date = d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  const live = v.status === "recording";
-  const ready = v.status === "ready";
+  const live = v.status === "recording", ready = v.status === "ready";
   const base = `/vods/${encodeURIComponent(v.id)}/`;
+  const mode = modeName(v);
   document.title = `ValRecorder – ${title(v)} ${fmtTime(d)}`;
   $("#main").innerHTML = `
-    <div class="head">
-      ${v.match ? agentImg(v, "head-agent") : ""}
-      <div><p class="muted" style="margin:0">${esc(date)}, ${fmtTime(d)} Uhr${modeName(v) ? ", " + esc(modeName(v)) : ""}</p>
-      <h1>${esc(title(v))} ${statusBadge(v)}</h1></div>
-      ${scoreHTML(v)}
+  <section class="screen" id="top">
+    <div class="vhead">
+      ${agentImg(v)}
+      <div><h1>${mode ? `${esc(mode)} <span class="on">auf</span> ` : ""}${esc(title(v))} ${statusBadge(v)}</h1>
+      <p class="when">${esc(date)}, ${fmtTime(d)} Uhr${v.duration ? " · " + fmtDuration(v.duration) : ""}</p></div>
+      ${headScore(v)}
     </div>
-    ${v.status === "finalizing" ? `<p>Das Match ist vorbei, das Video wird gerade zusammengesetzt. Die Seite lädt sich gleich neu.</p>` : ""}
-    ${v.status === "error" ? `<p class="bad">Fertigstellen fehlgeschlagen: ${esc(v.error)}</p>` : ""}
-    ${live || ready ? `<div class="player"><video id="video" controls playsinline preload="metadata"></video></div>` : ""}
-    <div id="roundsWrap">${roundsHTML(v)}</div>
-    ${ready && v.has_mic ? `<div class="controls">
-      <label class="toggle"><input type="checkbox" id="micOn" checked> Mikrofon mithören</label>
-      <label class="toggle">Lautstärke Mikro <input type="range" id="micVol" min="0" max="1" step="0.05" value="1"></label>
-    </div>` : ""}
-    ${live ? `<p class="muted">Live: Die Aufnahme läuft noch, du siehst sie mit etwa 10–20 Sekunden Verzögerung${v.source === "obs" ? "" : " (nur Spielton)"}.</p>` : ""}
-    ${ready ? `<div class="actions">
-      <a class="btn primary" href="${base}video.mp4?dl=1" download>Video herunterladen <small>Spielton + Mikro als getrennte Spuren</small></a>
-      ${v.has_mic ? `<a class="btn" href="${base}nomic.mp4?dl=1" download>Ohne Mikro <small>fertig für YouTube</small></a>
-      <a class="btn" href="${base}mic.m4a?dl=1" download>Nur Mikro</a>` : ""}
-    </div>` : ""}
-    <section id="matchWrap"></section>
-    <div class="actions"><button class="btn danger" id="del">Aufnahme löschen</button></div>`;
+    <div class="split">
+      <div>
+        ${v.status === "finalizing" ? `<p>Das Match ist vorbei, das Video wird gerade zusammengesetzt. Die Seite lädt sich gleich neu.</p>` : ""}
+        ${v.status === "error" ? `<p class="bad">Fertigstellen fehlgeschlagen: ${esc(v.error)}</p>` : ""}
+        ${live || ready ? `<div class="player"><video id="video" controls playsinline preload="metadata"></video></div>` : ""}
+        <div id="roundsWrap">${roundsHTML(v)}</div>
+        <div class="opts" role="group" aria-label="Video-Optionen">
+          ${ready ? `<a class="ibtn primary" href="${base}video.mp4?dl=1" download title="Spielton und Mikro als getrennte Tonspuren">${icons.download}<span class="txt">Herunterladen</span></a>
+          ${v.has_mic ? `<a class="ibtn" href="${base}nomic.mp4?dl=1" download title="Nur Spielton, fertig für YouTube">${icons.micOff}<span class="txt">Ohne Mikro</span></a>
+          <a class="ibtn" href="${base}mic.m4a?dl=1" download title="Nur die Mikrofon-Spur">${icons.mic}<span class="txt">Nur Mikro</span></a>
+          <span class="sep" aria-hidden="true"></span>
+          <button class="ibtn" type="button" id="micOn" aria-pressed="true" title="Mikrofon beim Abspielen mithören">${icons.mic}<span class="txt">Mikro an</span></button>
+          <label class="vol">Lautstärke <input type="range" id="micVol" min="0" max="1" step="0.05" value="1"></label>` : ""}` : ""}
+          <button class="ibtn danger push" type="button" id="del" title="Aufnahme löschen">${icons.trash}<span class="txt">Löschen</span></button>
+        </div>
+        ${live ? `<p class="note">Live: Die Aufnahme läuft noch, du siehst sie mit etwa 10–20 Sekunden Verzögerung${v.source === "obs" ? "" : " (nur Spielton)"}.</p>` : ""}
+      </div>
+      <aside class="panel" id="board" aria-label="Scoreboard">${boardPlaceholder(v)}</aside>
+    </div>
+    <a class="more" href="#runden" id="more" hidden>Runden und Details${icons.chevron}</a>
+  </section>
+  <section class="screen" id="runden" hidden></section>
+  <section class="screen" id="leistung" hidden></section>`;
   if (v.match) loadMatch(v);
 
   $("#del").onclick = async () => {
@@ -96,15 +125,24 @@ function render(v) {
   bindRounds();
 }
 
+function headScore(v) {
+  const p = v.match?.placement;
+  if (p) return `<span class="score ${p === 1 ? "win" : "none"}" aria-label="Platz ${p}">${p}. Platz</span>`;
+  return scoreHTML(v);
+}
+
+function boardPlaceholder(v) {
+  if (v.source === "obs") return `<p class="empty-note">Für OBS-Aufnahmen gibt es keine Matchdaten.</p>`;
+  if (v.status === "recording") return `<p class="empty-note">Das Scoreboard erscheint ein paar Minuten nach dem Match.</p>`;
+  return `<p class="empty-note">Noch keine Matchdaten. ValRecorder holt sie nach dem Match über den Riot-Client, solange er läuft – meist nach wenigen Minuten.</p>`;
+}
+
 function bindRounds() {
   const wrap = $("#rounds");
   if (!wrap || !video) return;
   wrap.onclick = e => {
     const b = e.target.closest("button");
-    if (!b) return;
-    const i = [...wrap.querySelectorAll("button")].indexOf(b);
-    video.currentTime = Math.max(0, roundStart(i) - 2);
-    video.play();
+    if (b) seekRound(Number(b.dataset.i));
   };
   video.addEventListener("timeupdate", () => {
     const t = video.currentTime;
@@ -122,8 +160,13 @@ function setupMic(src) {
   mic = new Audio(src);
   mic.preload = "auto";
   const on = $("#micOn"), vol = $("#micVol");
-  const apply = () => { mic.muted = !on.checked; mic.volume = Number(vol.value); };
-  on.onchange = apply; vol.oninput = apply; apply();
+  const apply = () => {
+    const pressed = on.getAttribute("aria-pressed") === "true";
+    mic.muted = !pressed || video.muted; mic.volume = Number(vol.value);
+    on.querySelector(".txt").textContent = pressed ? "Mikro an" : "Mikro aus";
+  };
+  on.onclick = () => { on.setAttribute("aria-pressed", String(on.getAttribute("aria-pressed") !== "true")); apply(); };
+  vol.oninput = apply; apply();
   const sync = () => { if (Math.abs(mic.currentTime - video.currentTime) > 0.15) mic.currentTime = video.currentTime; };
   video.addEventListener("play", () => { sync(); mic.play().catch(() => {}); });
   video.addEventListener("pause", () => mic.pause());
@@ -131,42 +174,113 @@ function setupMic(src) {
   video.addEventListener("waiting", () => mic.pause());
   video.addEventListener("playing", () => { sync(); mic.play().catch(() => {}); });
   video.addEventListener("ratechange", () => mic.playbackRate = video.playbackRate);
-  video.addEventListener("volumechange", () => { if (video.muted) mic.muted = true; else apply(); });
+  video.addEventListener("volumechange", apply);
   setInterval(() => { if (!video.paused) sync(); }, 1000);
 }
 
-function stat(label, value, cls = "") {
-  return `<div class="stat"><span class="lbl">${label}</span><span class="val ${cls}">${value}</span></div>`;
-}
-async function loadMatch(v) {
-  const r = await fetch(`/api/vods/${encodeURIComponent(v.id)}/match`).catch(() => null);
-  if (!r || !r.ok) return;
-  const { summary: m, players } = await r.json();
+/* ---------- match data ---------- */
+function boardHTML(m, players) {
   const ffa = !!m.placement;
+  const cols = ffa ? 4 : 5;
   const row = (p, i) => `<tr class="${p.me ? "me" : ""} ${ffa ? "" : p.ally ? "ally" : "enemy"}">
       ${ffa ? `<td class="rank">${i + 1}.</td>` : ""}
       <td><div class="who"><img src="/agents/${esc(p.agent)}.png" alt="" loading="lazy"><span>${esc(p.name)}<small>${esc(p.agent_name || "")}</small></span></div></td>
       <td class="num">${p.kills} / ${p.deaths} / ${p.assists}</td>
       ${ffa ? "" : `<td class="num">${p.acs}</td>`}
-      <td class="num">${p.hs}</td></tr>`;
-  const head = `<tr>${ffa ? "<th>#</th>" : ""}<th>Spieler</th><th class="num">K / D / A</th>${ffa ? "" : `<th class="num">ACS</th>`}<th class="num">HS%</th></tr>`;
-  let table;
-  if (ffa) table = `<table class="board"><thead>${head}</thead><tbody>${players.map(row).join("")}</tbody></table>`;
-  else {
-    const mine = players.filter(p => p.ally), theirs = players.filter(p => !p.ally);
-    table = `<table class="board"><thead>${head}</thead>
-      <tbody><tr class="team"><td colspan="4">Dein Team – ${m.ally_rounds}</td></tr>${mine.map(row).join("")}</tbody>
-      <tbody><tr class="team"><td colspan="4">Gegner – ${m.enemy_rounds}</td></tr>${theirs.map(row).join("")}</tbody></table>`;
+      <td class="num opt">${p.hs}</td></tr>`;
+  const head = `<tr>${ffa ? "<th>#</th>" : ""}<th>Spieler</th><th class="num">K / D / A</th>${ffa ? "" : `<th class="num">ACS</th>`}<th class="num opt">HS%</th></tr>`;
+  if (ffa) return `<table class="board"><thead>${head}</thead><tbody>${players.map(row).join("")}</tbody></table>`;
+  const mine = players.filter(p => p.ally), theirs = players.filter(p => !p.ally);
+  return `<table class="board"><thead>${head}</thead>
+    <tbody><tr class="team ally"><td colspan="${cols}">Dein Team · ${m.ally_rounds}</td></tr>${mine.map(row).join("")}</tbody>
+    <tbody><tr class="team enemy"><td colspan="${cols}">Gegner · ${m.enemy_rounds}</td></tr>${theirs.map(row).join("")}</tbody></table>`;
+}
+
+function roundsScreen(rounds, queue) {
+  const half = { swiftplay: 4, spikerush: 3 }[queue] || 12;
+  const maxDmg = Math.max(150, ...rounds.map(r => r.damage));
+  const side = { attack: "Angriff", defense: "Verteidigung" };
+  let html = "";
+  rounds.forEach((r, i) => {
+    if (i === half || (i >= 2 * half && i === 2 * half)) html += `<div class="halftime">${i === half ? "Seitenwechsel" : "Verlängerung"}</div>`;
+    const tags = [];
+    if (r.first_kill) tags.push(`<span class="tag good">First Kill</span>`);
+    if (r.first_death) tags.push(`<span class="tag bad">First Death</span>`);
+    if (r.kills >= 3) tags.push(`<span class="tag good">${r.kills === 5 ? "Ace" : r.kills + "K"}</span>`);
+    if (r.planted) tags.push(`<span class="tag">Spike gelegt</span>`);
+    if (r.defused) tags.push(`<span class="tag">Entschärft</span>`);
+    if (r.died) tags.push(r.traded ? `<span class="tag">Gestorben, gerächt</span>` : `<span class="tag bad">Gestorben</span>`);
+    else tags.push(`<span class="tag good">Überlebt</span>`);
+    const seek = canSeek(i);
+    html += `<button class="rcard ${r.win ? "w" : "l"}" type="button" data-i="${i}" ${seek ? "" : "disabled"}
+        aria-label="Runde ${r.n}, ${r.win ? "gewonnen" : "verloren"}${seek ? ", im Video ansehen" : ""}">
+      <span class="rhead"><span class="rn">Runde ${r.n}</span><span class="sc">${r.ally} : ${r.enemy}</span></span>
+      <span class="end" title="${esc(endName[r.end] || r.end || "")}">${icons[r.end] || ""}<span>${esc(endName[r.end] || r.end || "")} · ${side[r.side] || ""}</span></span>
+      <span class="mine"><b>${r.kills} ${r.kills === 1 ? "Kill" : "Kills"}</b><span>${r.damage} Schaden</span>${r.loadout ? `<span>${r.loadout.toLocaleString("de-DE")} Cr</span>` : ""}</span>
+      <span class="bar" aria-hidden="true"><i style="width:${Math.round(100 * r.damage / maxDmg)}%"></i></span>
+      <span class="tags">${tags.join("")}</span>
+    </button>`;
+  });
+  return `<h2>Runden</h2><p class="lead">Deine Runden im Überblick. Klick auf eine Runde springt im Video zum Rundenstart.</p>
+    <div class="rgrid" id="rgrid">${html}</div>`;
+}
+
+function tile(label, value, cls = "", sub = "") {
+  return `<div class="tile"><span class="lbl">${label}</span><span class="val ${cls}">${value}</span>${sub ? `<span class="sub">${sub}</span>` : ""}</div>`;
+}
+
+function performanceScreen(m, st, duels, roundList) {
+  const hasRounds = roundList.length > 0, rounds = roundList.length, survived = roundList.filter(r => !r.died).length;
+  const multi = st.multi || {};
+  const sign = n => (n > 0 ? "+" : "") + n;
+  let tiles = tile("K / D / A", `${m.kills}/${m.deaths}/${m.assists}`) +
+    tile("K/D", fmtKD(m.kills, m.deaths), m.kills >= m.deaths ? "good" : "bad") +
+    tile("Headshots", m.hs + " %");
+  if (hasRounds) {
+    tiles += tile("ACS", m.acs, "", "Punkte pro Runde") +
+      tile("ADR", st.adr, "", "Schaden pro Runde") +
+      tile("Schadens-Differenz", sign(st.dd_delta), st.dd_delta >= 0 ? "good" : "bad", "pro Runde, ausgeteilt minus erhalten") +
+      tile("KAST", st.kast + " %", "", "Runden mit Kill, Assist, überlebt oder gerächt") +
+      tile("Überlebt", Math.round(100 * survived / rounds) + " %", "", `${survived} von ${rounds} Runden`) +
+      tile("First Kills", st.first_kills, "good", `${st.first_deaths} First Deaths`) +
+      tile("Mehrfach-Kills", (multi[2] || 0) + (multi[3] || 0) + (multi[4] || 0) + (multi[5] || 0), "",
+        `2K ${multi[2] || 0} · 3K ${multi[3] || 0} · 4K ${multi[4] || 0} · Ace ${multi[5] || 0}`) +
+      tile("Schaden", st.damage_given.toLocaleString("de-DE"), "", `${st.damage_taken.toLocaleString("de-DE")} erhalten`) +
+      tile("Spike", st.plants + st.defuses, "", `${st.plants} gelegt · ${st.defuses} entschärft`);
   }
-  $("#matchWrap").innerHTML = `<h2>Match</h2>
-    <div class="stats">
-      ${stat("Agent", esc(m.agent_name || "–"))}
-      ${ffa ? stat("Platz", m.placement + ".", m.result === "win" ? "good" : "") : ""}
-      ${stat("K / D / A", `${m.kills} / ${m.deaths} / ${m.assists}`)}
-      ${stat("K/D", fmtKD(m.kills, m.deaths), m.kills >= m.deaths ? "good" : "bad")}
-      ${ffa ? "" : stat("ACS", m.acs)}
-      ${stat("HS%", m.hs)}
-    </div>${table}`;
+  const duelHTML = duels.map(d => {
+    const total = Math.max(1, d.kills + d.deaths);
+    return `<div class="duel"><img src="/agents/${esc(d.agent)}.png" alt="" loading="lazy">
+      <div class="n">${esc(d.name)}<span><span class="val good">${d.kills}</span> : <span class="val bad">${d.deaths}</span></span></div>
+      <div class="split-bar" role="img" aria-label="Du hast ${d.kills} mal gewonnen, ${d.deaths} mal verloren">
+        <i class="k" style="width:${100 * d.kills / total}%"></i><i class="d" style="width:${100 * d.deaths / total}%"></i></div></div>`;
+  }).join("");
+  return `<h2>Deine Leistung</h2><p class="lead">${esc(m.agent_name || "Dein Agent")} – deine Werte in diesem Match.</p>
+    <div class="tiles">${tiles}</div>
+    ${duels.length ? `<h2>Duelle</h2><p class="lead">Wie oft du jeden Gegner ausgeschaltet hast – und er dich.</p><div class="duels">${duelHTML}</div>` : ""}`;
+}
+
+async function loadMatch(v) {
+  const r = await fetch(`/api/vods/${encodeURIComponent(v.id)}/match`).catch(() => null);
+  if (!r || !r.ok) return;
+  match = await r.json();
+  const m = match.summary, rounds = match.rounds || [];
+  $("#board").innerHTML = boardHTML(m, match.players);
+  const rs = $("#runden"), ls = $("#leistung");
+  if (rounds.length) {
+    rs.innerHTML = roundsScreen(rounds, m.queue); rs.hidden = false;
+    $("#rgrid").onclick = e => {
+      const c = e.target.closest(".rcard");
+      if (!c || c.disabled) return;
+      $("#top").scrollIntoView({ behavior: reduced ? "auto" : "smooth" });
+      seekRound(Number(c.dataset.i));
+    };
+  }
+  ls.innerHTML = performanceScreen(m, match.stats || {}, match.duels || [], rounds); ls.hidden = false;
+  const more = $("#more");
+  more.hidden = false;
+  more.href = rounds.length ? "#runden" : "#leistung";
+  more.firstChild.textContent = rounds.length ? "Runden und Details" : "Details";
 }
 
 async function main() {
@@ -180,7 +294,12 @@ async function main() {
     if (mode === "ready") { // match data usually arrives a few minutes after the match
       if (vod.match || Date.now() - new Date(vod.started_at) > 6 * 3600e3) return;
       const v = await fetchVod();
-      if (v?.match) { vod = v; $(".head .score").outerHTML = scoreHTML(v); loadMatch(v); }
+      if (v?.match) {
+        vod = v;
+        $(".vhead .score").outerHTML = headScore(v);
+        $(".vhead .agent").outerHTML = agentImg(v);
+        loadMatch(v);
+      }
       return;
     }
     const v = await fetchVod();
@@ -194,7 +313,7 @@ async function main() {
     if (JSON.stringify(v.rounds) !== JSON.stringify(vod.rounds)) {
       vod = v;
       $("#roundsWrap").innerHTML = roundsHTML(v);
-      $(".head .score").outerHTML = scoreHTML(v);
+      $(".vhead .score").outerHTML = headScore(v);
       bindRounds();
     }
   }, 5000);
