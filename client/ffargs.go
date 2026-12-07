@@ -39,15 +39,17 @@ func videoFilter(o RecOpts) string {
 	}
 	if o.Capture == "dda" {
 		// Fallback: desktop duplication of the primary monitor, scaled on the CPU.
-		return fmt.Sprintf("ddagrab=output_idx=0:framerate=%d:draw_mouse=0,hwdownload,format=bgra,scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:-1:-1,format=%s,fps=%d[v]",
-			o.FPS, o.Width, o.Height, o.Width, o.Height, swPixFmt(o.Encoder), o.FPS)
+		// Stretch to the output size (stretched resolutions like 1440x1080 look
+		// as the player sees them); setsar=1 stops players from undoing it.
+		return fmt.Sprintf("ddagrab=output_idx=0:framerate=%d:draw_mouse=0,hwdownload,format=bgra,scale=%d:%d,setsar=1,format=%s,fps=%d[v]",
+			o.FPS, o.Width, o.Height, swPixFmt(o.Encoder), o.FPS)
 	}
-	f := fmt.Sprintf(`gfxcapture=window_exe='(?i)^VALORANT-Win64-Shipping\.exe$':max_framerate=%d:capture_cursor=0:width=%d:height=%d:resize_mode=scale_aspect`,
+	f := fmt.Sprintf(`gfxcapture=window_exe='(?i)^VALORANT-Win64-Shipping\.exe$':max_framerate=%d:capture_cursor=0:width=%d:height=%d:resize_mode=scale`,
 		o.FPS, o.Width, o.Height)
 	if !hwEncoder(o.Encoder) {
 		f += ",hwdownload,format=bgra,format=" + swPixFmt(o.Encoder)
 	}
-	return f + fmt.Sprintf(",fps=%d[v]", o.FPS)
+	return f + fmt.Sprintf(",setsar=1,fps=%d[v]", o.FPS)
 }
 
 func encoderArgs(o RecOpts) []string {
