@@ -185,27 +185,39 @@ function bindRounds() {
   });
 }
 
-// Second audio element for the mic track, kept in sync with the video.
+// Second audio element for the mic track. It never decides anything itself:
+// follow() makes it copy the video (playing or not, position, speed) and runs on
+// every video event and once a second, so a missed event, a media key or the
+// browser's media controls cannot leave the mic talking over a paused video.
+let micTimer = 0;
 function setupMic(src) {
-  mic = new Audio(src);
-  mic.preload = "auto";
+  if (mic) { mic.pause(); mic.removeAttribute("src"); mic.load(); } // the page was rendered again
+  clearInterval(micTimer);
+  const a = mic = new Audio(src), v = video;
+  a.preload = "auto";
   const on = $("#micOn"), vol = $("#micVol");
   const apply = () => {
     const pressed = on.getAttribute("aria-pressed") === "true";
-    mic.muted = !pressed || video.muted; mic.volume = Number(vol.value);
+    a.muted = !pressed || v.muted; a.volume = Number(vol.value);
     on.querySelector(".txt").textContent = pressed ? "Mic on" : "Mic off";
   };
   on.onclick = () => { on.setAttribute("aria-pressed", String(on.getAttribute("aria-pressed") !== "true")); apply(); };
   vol.oninput = apply; apply();
-  const sync = () => { if (Math.abs(mic.currentTime - video.currentTime) > 0.15) mic.currentTime = video.currentTime; };
-  video.addEventListener("play", () => { sync(); mic.play().catch(() => {}); });
-  video.addEventListener("pause", () => mic.pause());
-  video.addEventListener("seeked", sync);
-  video.addEventListener("waiting", () => mic.pause());
-  video.addEventListener("playing", () => { sync(); mic.play().catch(() => {}); });
-  video.addEventListener("ratechange", () => mic.playbackRate = video.playbackRate);
-  video.addEventListener("volumechange", apply);
-  setInterval(() => { if (!video.paused) sync(); }, 1000);
+  const follow = () => {
+    if (a !== mic || !v.isConnected) { a.pause(); return; }
+    const running = !v.paused && !v.ended && !v.seeking && v.readyState >= 3;
+    if (!running) { if (!a.paused) a.pause(); return; }
+    if (a.playbackRate !== v.playbackRate) a.playbackRate = v.playbackRate;
+    if (Math.abs(a.currentTime - v.currentTime) > 0.15) a.currentTime = v.currentTime;
+    if (a.paused) a.play().catch(() => {});
+  };
+  for (const ev of ["play", "playing", "pause", "ended", "seeking", "seeked", "waiting", "stalled", "ratechange", "emptied"]) v.addEventListener(ev, follow);
+  v.addEventListener("seeked", () => { if (v.paused) a.currentTime = v.currentTime; });
+  v.addEventListener("volumechange", apply);
+  a.addEventListener("play", follow); // started from outside (media key): only if the video runs
+  a.addEventListener("playing", follow);
+  micTimer = setInterval(follow, 500);
+  addEventListener("pagehide", () => a.pause());
 }
 
 /* ---------- views ---------- */
