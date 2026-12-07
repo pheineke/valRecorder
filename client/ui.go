@@ -35,6 +35,7 @@ type UIState struct {
 	Seconds   float64  `json:"seconds"`   // recording length so far
 	Encoder   string   `json:"encoder"`   // e.g. h264_nvenc
 	Capture   string   `json:"capture"`   // method in use: gfx | dda
+	Win10     bool     `json:"win10"`     // no setting to hide the yellow capture border
 	Transport string   `json:"transport"` // segments | stream
 	PendingMB float64  `json:"pending_mb"`
 	Log       []string `json:"log"`

@@ -20,6 +20,13 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
+// canHideBorder: only Windows 11 (build 22000+) has the setting that lets apps
+// record a window without the yellow capture border.
+func canHideBorder() bool {
+	_, _, build := windows.RtlGetNtVersionNumbers()
+	return build >= 22000
+}
+
 const (
 	gameExe   = "VALORANT-Win64-Shipping.exe"
 	ffmpegURL = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"

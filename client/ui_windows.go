@@ -38,7 +38,7 @@ func (a *App) startUI() {
 
 func (a *App) State() UIState {
 	a.mu.Lock()
-	st := UIState{Version: version, Status: a.status, Icon: a.icon, Encoder: a.enc}
+	st := UIState{Version: version, Status: a.status, Icon: a.icon, Encoder: a.enc, Win10: !canHideBorder()}
 	if a.update.Available {
 		st.Update = a.update.Version
 		if st.Update == "" {

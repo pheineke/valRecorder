@@ -427,10 +427,10 @@ func (a *App) startSession(act Action, pid uint32) {
 	}
 }
 
-// startWithFallback tries window capture first, then desktop duplication.
+// startWithFallback tries the capture methods in captureOrder, one after the other.
 func (a *App) startWithFallback(o RecOpts, game, mic AudioSource) (*Recorder, string, error) {
 	var lastErr error
-	for _, capture := range captureOrder(a.config().Capture) {
+	for _, capture := range captureOrder(a.config().Capture, canHideBorder()) {
 		o.Capture = capture
 		fmt.Fprintf(a.ffLog, "\n=== %s capture=%s encoder=%s %dx%d@%d %dk\n", time.Now().Format(time.RFC3339), capture, o.Encoder, o.Width, o.Height, o.FPS, o.BitrateKbps)
 		rec, err := StartRecorder(a.ffmpeg, o, game, mic, a.ffLog)

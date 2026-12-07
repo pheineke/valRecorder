@@ -95,13 +95,18 @@ func buildArgs(o RecOpts) []string {
 }
 
 // captureOrder returns the capture methods to try, from config.json "capture":
-// "gfx" or "dda" forces one method, anything else tries gfx then dda.
-func captureOrder(pref string) []string {
+// "gfx" or "dda" forces one method. Otherwise the method without Windows'
+// yellow capture border comes first: the window (gfx) where the border can be
+// switched off (Windows 11), the whole monitor (dda) where it cannot (Windows 10).
+func captureOrder(pref string, canHideBorder bool) []string {
 	switch strings.ToLower(pref) {
 	case "gfx":
 		return []string{"gfx"}
 	case "dda":
 		return []string{"dda"}
+	}
+	if !canHideBorder {
+		return []string{"dda", "gfx"}
 	}
 	return []string{"gfx", "dda"}
 }
