@@ -345,7 +345,7 @@ func (a *App) loop() {
 			}
 		case s != nil:
 			a.setStatus("warn", "Aufnahme fehlgeschlagen, neuer Versuch … (siehe Logdatei)")
-			if s.begin != nil && time.Since(s.lastTry) >= retryDelay {
+			if s.begin != nil && time.Since(s.lastTry) >= retryWait(s.tries) {
 				if s.begin() {
 					logf("recording started after %d attempts", s.tries)
 				}
@@ -428,7 +428,11 @@ func (a *App) startSession(act Action, pid uint32) {
 		s.lastTry, s.tries = time.Now(), s.tries+1
 		rec, capture, err := a.startWithFallback(opts, game, mic)
 		if err != nil {
-			logf("recording failed (attempt %d): %v", s.tries, err)
+			if s.tries == 1 || s.tries%20 == 0 { // the full ffmpeg output only now and then
+				logf("recording failed (attempt %d): %v", s.tries, err)
+			} else {
+				logf("recording failed (attempt %d), same as before", s.tries)
+			}
 			s.startErr = err
 			return false
 		}
@@ -447,8 +451,14 @@ func (a *App) startSession(act Action, pid uint32) {
 	s.begin()
 }
 
-// retryDelay is how long to wait before trying to start a failed recording again.
-const retryDelay = 5 * time.Second
+// retryWait is how long to wait before trying to start a failed recording
+// again: quickly at first (a loading screen passes), then every 20 seconds.
+func retryWait(tries int) time.Duration {
+	if tries < 6 {
+		return 5 * time.Second
+	}
+	return 20 * time.Second
+}
 
 // startWithFallback tries the capture methods in captureOrder, one after the other.
 func (a *App) startWithFallback(o RecOpts, game, mic AudioSource) (*Recorder, string, error) {
@@ -467,8 +477,7 @@ func (a *App) startWithFallback(o RecOpts, game, mic AudioSource) (*Recorder, st
 			}
 			_ = rec.Stop(time.Second)
 		}
-		logf("capture %s failed: %v", capture, err)
-		lastErr = err
+		lastErr = fmt.Errorf("%s: %w", capture, err)
 		// Start over in a clean directory for the next attempt.
 		entries, _ := os.ReadDir(o.OutDir)
 		for _, e := range entries {

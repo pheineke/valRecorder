@@ -170,7 +170,7 @@ type tailBuffer struct {
 	buf []byte
 }
 
-const tailMax = 600
+const tailMax = 2000 // enough to include the capture filter's own error line, not only ffmpeg's summary
 
 func (t *tailBuffer) Write(p []byte) (int, error) {
 	t.mu.Lock()
