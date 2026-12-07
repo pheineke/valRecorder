@@ -169,7 +169,8 @@ func newApp(cfg config) *App {
 		ready: make(chan struct{}),
 		ctx:   ctx, cancel: cancel,
 		icons: map[string][]byte{
-			"idle": makeICO(0x9a, 0xa7, 0xc0),
+			"idle": makeICO(0x8c, 0x8c, 0x8c), // grey: Valorant not running
+			"game": makeICO(0x3c, 0xc8, 0x5a), // green: Valorant detected
 			"rec":  makeICO(0xee, 0x4b, 0x3e),
 			"warn": makeICO(0xf4, 0xc1, 0x52),
 		},
@@ -319,7 +320,7 @@ func (a *App) loop() {
 		case s != nil:
 			a.setStatus("warn", "Aufnahme fehlgeschlagen (siehe Logdatei)")
 		case running:
-			a.setStatus("idle", "Valorant läuft – warte auf Match")
+			a.setStatus("game", "Valorant läuft – warte auf Match")
 		default:
 			a.setStatus("idle", "Bereit – warte auf Valorant")
 		}
