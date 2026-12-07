@@ -143,7 +143,9 @@ function accountsHTML(accs, cur) {
 // The agents played most in the last 30 days, as full-body art in the banner.
 function mainsHTML() {
   const since = Date.now() - 30 * 86400e3;
-  const top = groupBy(own.filter(v => new Date(v.started_at) >= since), v => v.match.agent).slice(0, 3);
+  // Deathmatch hands out a random agent, so it says nothing about who you play.
+  const picked = v => queueOf(v) !== "deathmatch" && !v.match.placement;
+  const top = groupBy(own.filter(v => picked(v) && new Date(v.started_at) >= since), v => v.match.agent).slice(0, 3);
   if (!top.length) return "";
   return `<ul class="mains" aria-label="Most played agents, last 30 days"><li class="mains-note" aria-hidden="true">most played<br>last 30 days</li>${top.map(g => { const name = g.list[0].match.agent_name || "Agent";
     return `<li title="${esc(name)}: ${g.s.n} ${g.s.n === 1 ? "match" : "matches"} in the last 30 days">
