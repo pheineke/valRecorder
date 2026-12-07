@@ -18,6 +18,7 @@ type fakeBackend struct {
 	cfg       uiConfig
 	remote    *API
 	border    int
+	site      int
 	restarted int
 }
 
@@ -38,7 +39,8 @@ func (f *fakeBackend) OpenBorderSettings() error {
 	f.mu.Unlock()
 	return nil
 }
-func (f *fakeBackend) Restart() { f.mu.Lock(); f.restarted++; f.mu.Unlock() }
+func (f *fakeBackend) OpenSite() { f.mu.Lock(); f.site++; f.mu.Unlock() }
+func (f *fakeBackend) Restart()  { f.mu.Lock(); f.restarted++; f.mu.Unlock() }
 
 func newTestUI(t *testing.T, piURL string) (*fakeBackend, *uiServer, *httptest.Server) {
 	t.Helper()
@@ -206,5 +208,17 @@ func TestLogRingKeepsLastLines(t *testing.T) {
 	got := strings.Join(r.Lines(), "|")
 	if got != "two|three|four" {
 		t.Fatalf("lines %q", got)
+	}
+}
+
+func TestUIOpenSiteButton(t *testing.T) {
+	b, u, ts := newTestUI(t, "")
+	if c, _ := uiReq(t, "POST", ts.URL+"/api/open-site", u.token, nil); c != 200 {
+		t.Fatalf("open-site: %d", c)
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.site != 1 {
+		t.Fatal("website not opened")
 	}
 }

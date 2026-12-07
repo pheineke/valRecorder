@@ -94,6 +94,8 @@ func (a *App) OpenBorderSettings() error {
 	return nil
 }
 
+func (a *App) OpenSite() { openURL(a.config().Server) }
+
 // Restart starts a fresh copy (which waits for this one to exit) and quits.
 func (a *App) Restart() {
 	exe, err := os.Executable()

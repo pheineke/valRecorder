@@ -50,6 +50,7 @@ type uiBackend interface {
 	SetConfig(uiConfig) error
 	Remote() *API // Pi API with a short timeout
 	OpenBorderSettings() error
+	OpenSite() // the recordings website on the Pi
 	Restart()
 }
 
@@ -141,6 +142,10 @@ func (u *uiServer) Handler() http.Handler {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		writeUIJSON(w, map[string]bool{"ok": true})
+	})
+	api("POST /api/open-site", func(w http.ResponseWriter, r *http.Request) {
+		u.b.OpenSite()
 		writeUIJSON(w, map[string]bool{"ok": true})
 	})
 	api("POST /api/restart", func(w http.ResponseWriter, r *http.Request) {

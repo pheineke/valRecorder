@@ -71,7 +71,7 @@ func (a *App) runWindow() {
 		AutoFocus: true,
 		DataPath:  filepath.Join(appDir(), "window"),
 		WindowOptions: webview2.WindowOptions{
-			Title: "ValRecorder", Width: 640, Height: 900, Center: true,
+			Title: "ValRecorder", Width: 900, Height: 660, Center: true,
 		},
 	})
 	if w == nil {

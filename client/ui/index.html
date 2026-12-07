@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='100 220 1000 830'><path fill='%23ee4b3e' d='M125 255L165 250L745 985L730 1022L470 1025L435 1003L145 625L125 565ZM1030 255L1075 265L1075 585L990 725L945 750L700 750L680 712Z'/></svg>">
 <style>
 :root {
-  --ink: #16233f; --ink-2: #1e2e52; --ink-3: #2a3d66;
+  --ink: #16233f; --ink-2: #1e2e52; --ink-3: #2a3d66; --side: #111b33;
   --paper: #eef1f6; --muted: #9aa7c0; --signal: #f4c152;
   --win: #3cc6b4; --loss: #ee7a5e;
   --idle: #8c8c8c; --game: #3cc85a; --rec: #ee4b3e; --warn: #f4c152;
@@ -16,228 +16,374 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; }
-body { background: var(--ink); color: var(--paper); font: 15px/1.5 var(--body); }
+html, body { margin: 0; height: 100%; }
+body { background: var(--ink); color: var(--paper); font: 15px/1.5 var(--body);
+  display: grid; grid-template-columns: 230px 1fr; overflow: hidden; }
 :focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
-main { padding: 1.25rem 1.25rem 2.5rem; max-width: 640px; margin: 0 auto; }
 
-/* Status: the one loud element of the window. */
-.status { display: grid; grid-template-columns: auto 1fr; gap: .25rem 1rem; align-items: center;
-  padding: 1rem 1.1rem; background: var(--ink-2); border-left: 6px solid var(--idle); }
-.status[data-icon=game] { border-color: var(--game); }
-.status[data-icon=rec] { border-color: var(--rec); }
-.status[data-icon=warn] { border-color: var(--warn); }
-.dot { width: 1.1rem; height: 1.1rem; border-radius: 50%; background: var(--idle); grid-row: span 2; }
+/* ---------- sidebar ---------- */
+.side { background: var(--side); display: flex; flex-direction: column; overflow-y: auto; padding: 0 .6rem 1rem; }
+.mini { display: flex; gap: .7rem; align-items: center; padding: 1rem .5rem .9rem 1.1rem; margin: 0 -.6rem .3rem;
+  border-bottom: 1px solid var(--ink-2); }
+.mini .dot { flex: none; }
+.mini-text { font-size: .85rem; line-height: 1.3; min-width: 0; }
+.mini-text b { display: block; font: 600 1rem var(--display); }
+.mini-text span { color: var(--muted); }
+.group { font: 600 .78rem var(--body); color: var(--muted); margin: 1rem .55rem .3rem; letter-spacing: .02em; }
+.nav { display: block; width: 100%; text-align: left; font: 500 .95rem var(--body); color: var(--muted);
+  background: none; border: 0; border-radius: 4px; padding: .38rem .55rem; margin: 1px 0; cursor: pointer; }
+.nav:hover { background: var(--ink-2); color: var(--paper); }
+.nav[aria-current=page] { background: var(--ink-3); color: var(--paper); }
+.side .spacer { flex: 1; }
+.side .ver { color: var(--muted); font-size: .75rem; padding: 1rem .55rem 0; }
+
+/* ---------- status dot ---------- */
+.dot { width: .9rem; height: .9rem; border-radius: 50%; background: var(--idle); }
 [data-icon=game] .dot { background: var(--game); }
 [data-icon=rec] .dot { background: var(--rec); animation: pulse 1.6s ease-in-out infinite; }
 [data-icon=warn] .dot { background: var(--warn); }
 @keyframes pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { [data-icon=rec] .dot { animation: none; } }
-.status-text { font: 600 1.45rem/1.15 var(--display); }
-.match { color: var(--muted); font-variant-numeric: tabular-nums; }
-.match b { color: var(--paper); font: 700 1.1rem var(--display); }
-.facts { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: .6rem 0 0; padding: 0;
-  list-style: none; color: var(--muted); font-size: .85rem; }
-.facts span { color: var(--paper); }
 
-h2 { font: 600 1.15rem/1.2 var(--display); margin: 2rem 0 .25rem; }
-h2 + p { color: var(--muted); margin: 0 0 1rem; font-size: .9rem; }
-.field { display: grid; gap: .3rem; margin: 0 0 1rem; align-content: start; }
+/* ---------- content ---------- */
+.content { overflow-y: auto; padding: 1.6rem 2rem 7rem; }
+.page { max-width: 560px; }
+.page[hidden] { display: none; }
+h1 { font: 600 1.6rem/1.15 var(--display); margin: 0 0 .3rem; }
+h1 + p { color: var(--muted); margin: 0 0 1.5rem; font-size: .9rem; }
+h2 { font: 600 1.05rem var(--display); margin: 1.6rem 0 .5rem; }
+.field { display: grid; gap: .3rem; margin: 0 0 1.25rem; align-content: start; }
 .field > span { font-weight: 600; }
-.hint { color: var(--muted); font-size: .85rem; margin: 0; }
+.hint { display: block; color: var(--muted); font-size: .85rem; margin: 0; font-weight: 400; }
 select, input[type=number], input[type=text] {
   font: inherit; color: var(--paper); background: var(--ink-2); border: 1px solid var(--ink-3);
   padding: .45rem .6rem; border-radius: 4px; width: 100%;
 }
+:disabled { opacity: .5; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
-.check { display: flex; gap: .6rem; align-items: center; margin: 0 0 1rem; font-weight: 600; }
-.check input { width: 1.1rem; height: 1.1rem; accent-color: var(--game); }
-fieldset { border: 0; padding: 0; margin: 0 0 1rem; }
-legend { font-weight: 600; padding: 0; margin-bottom: .3rem; }
-.choice { display: flex; gap: .6rem; align-items: baseline; padding: .35rem 0; }
+fieldset { border: 0; padding: 0; margin: 0 0 1.25rem; }
+legend { font-weight: 600; padding: 0; margin-bottom: .4rem; }
+.choice { display: flex; gap: .7rem; align-items: baseline; padding: .6rem .8rem; margin: 0 0 .4rem;
+  background: var(--ink-2); border-radius: 4px; cursor: pointer; border: 1px solid transparent; }
+.choice:has(input:checked) { border-color: var(--ink-3); background: var(--ink-3); }
 .choice input { accent-color: var(--game); }
 .choice small { display: block; color: var(--muted); }
-.border-box { background: var(--ink-2); padding: .8rem 1rem; margin: 0 0 1rem; font-size: .9rem; }
-.border-box p { margin: 0 0 .6rem; }
-.btn { font: 600 .95rem var(--body); color: var(--ink); background: var(--paper); border: 0;
-  padding: .55rem 1rem; border-radius: 4px; cursor: pointer; }
+.switch { display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+  padding: .8rem 0; border-bottom: 1px solid var(--ink-2); margin-bottom: 1rem; }
+.switch b { display: block; }
+.switch input { width: 1.3rem; height: 1.3rem; accent-color: var(--game); flex: none; }
+.box { background: var(--ink-2); padding: .9rem 1rem; margin: 0 0 1.25rem; border-radius: 4px; font-size: .9rem; }
+.box p { margin: 0 0 .7rem; }
+.btn { font: 600 .9rem var(--body); color: var(--ink); background: var(--paper); border: 0;
+  padding: .5rem 1rem; border-radius: 4px; cursor: pointer; }
 .btn.secondary { background: transparent; color: var(--paper); border: 1px solid var(--ink-3); }
+.btn.go { background: var(--game); color: #08210f; }
+.btn.link { background: none; color: var(--paper); text-decoration: underline; padding: .5rem .4rem; }
 .btn:hover { filter: brightness(1.08); }
-.actions { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
-.msg.ok { color: var(--win); } .msg.bad { color: var(--loss); }
-details { margin-top: 2rem; }
-summary { cursor: pointer; font: 600 1.15rem var(--display); }
-pre { background: #0f1a31; padding: .75rem; font-size: .75rem; line-height: 1.45; max-height: 18rem;
-  overflow: auto; white-space: pre-wrap; word-break: break-word; }
+
+/* status page */
+.status { display: grid; grid-template-columns: auto 1fr; gap: .2rem 1rem; align-items: center;
+  padding: 1.1rem 1.2rem; background: var(--ink-2); border-left: 6px solid var(--idle); border-radius: 0 4px 4px 0; }
+.status[data-icon=game] { border-color: var(--game); }
+.status[data-icon=rec] { border-color: var(--rec); }
+.status[data-icon=warn] { border-color: var(--warn); }
+.status .dot { width: 1.1rem; height: 1.1rem; grid-row: span 2; }
+.status-text { font: 600 1.45rem/1.15 var(--display); }
+.match { color: var(--muted); font-variant-numeric: tabular-nums; }
+.match b { color: var(--paper); font: 700 1.1rem var(--display); }
+dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: .45rem 1.5rem; margin: 1.5rem 0 0; }
+dl.facts dt { color: var(--muted); }
+dl.facts dd { margin: 0; }
+pre { background: #0f1a31; padding: .75rem; font-size: .75rem; line-height: 1.45; height: calc(100vh - 12rem);
+  overflow: auto; white-space: pre-wrap; word-break: break-word; margin: 0; border-radius: 4px; }
+.msg { font-size: .9rem; } .msg.ok { color: var(--win); } .msg.bad { color: var(--loss); }
+
+/* ---------- unsaved-changes bar ---------- */
+.savebar { position: fixed; left: calc(230px + 1.5rem); right: 1.5rem; bottom: 1rem; display: flex;
+  align-items: center; gap: .75rem; padding: .65rem .8rem .65rem 1rem; background: var(--side);
+  border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
+.savebar[hidden] { display: none; }
+.savebar .text { flex: 1; }
+.savebar.bad .text { color: var(--loss); }
+@media (prefers-reduced-motion: no-preference) { .savebar:not([hidden]) { animation: rise .18s ease-out; } }
+@keyframes rise { from { transform: translateY(12px); opacity: 0; } }
 </style>
 </head>
 <body>
-<main>
-  <section class="status" id="status" data-icon="idle" aria-live="polite">
+<nav class="side" aria-label="Kategorien">
+  <div class="mini" id="mini" data-icon="idle" aria-live="polite">
     <div class="dot" aria-hidden="true"></div>
-    <div class="status-text" id="st-text">Verbinde …</div>
-    <div class="match" id="st-match"></div>
-  </section>
-  <ul class="facts" id="facts"></ul>
+    <div class="mini-text"><b id="mini-title">ValRecorder</b><span id="mini-sub">Verbinde …</span></div>
+  </div>
+  <div class="group">ValRecorder</div>
+  <button class="nav" data-page="status">Status</button>
+  <button class="nav" data-page="log">Protokoll</button>
+  <div class="group">Aufnahme</div>
+  <button class="nav" data-page="capture">Aufnahmeart</button>
+  <button class="nav" data-page="quality">Qualität</button>
+  <button class="nav" data-page="audio">Ton</button>
+  <div class="group">Netzwerk</div>
+  <button class="nav" data-page="transfer">Übertragung</button>
+  <button class="nav" data-page="pi">Pi-Verbindung</button>
+  <div class="group">Programm</div>
+  <button class="nav" data-page="general">Allgemein</button>
+  <div class="spacer"></div>
+  <div class="ver" id="ver"></div>
+</nav>
 
-  <form id="pc">
-    <h2>Aufnahme auf diesem PC</h2>
-    <p>Gilt ab dem nächsten Match.</p>
+<main class="content">
+  <section class="page" id="page-status">
+    <h1>Status</h1>
+    <p>Was ValRecorder gerade macht.</p>
+    <div class="status" id="status" data-icon="idle">
+      <div class="dot" aria-hidden="true"></div>
+      <div class="status-text" id="st-text">Verbinde …</div>
+      <div class="match" id="st-match"></div>
+    </div>
+    <dl class="facts" id="facts"></dl>
+  </section>
+
+  <section class="page" id="page-log" hidden>
+    <h1>Protokoll</h1>
+    <p>Die letzten Einträge der Logdatei, live.</p>
+    <pre id="log"></pre>
+  </section>
+
+  <section class="page" id="page-capture" hidden>
+    <h1>Aufnahmeart</h1>
+    <p>Wie das Spielbild abgegriffen wird. Gilt ab dem nächsten Match.</p>
     <fieldset>
-      <legend>Aufnahmeart</legend>
-      <label class="choice"><input type="radio" name="capture" value="">
+      <label class="choice"><input type="radio" name="capture" value="" data-pc>
         <span>Automatisch<small>Valorant-Fenster, bei Problemen der ganze Monitor</small></span></label>
-      <label class="choice"><input type="radio" name="capture" value="gfx">
+      <label class="choice"><input type="radio" name="capture" value="gfx" data-pc>
         <span>Nur das Valorant-Fenster<small>Nichts anderes kommt ins Video; Windows zeigt dabei ggf. einen gelben Rahmen</small></span></label>
-      <label class="choice"><input type="radio" name="capture" value="dda">
+      <label class="choice"><input type="radio" name="capture" value="dda" data-pc>
         <span>Ganzer Monitor<small>Nie ein gelber Rahmen, aber Popups (Discord, Windows) sind mit im Video</small></span></label>
     </fieldset>
-    <div class="border-box">
-      <p>Gelber Rahmen bei der Fensteraufnahme? Unter <b>Datenschutz und Sicherheit → Screenshotrahmen</b> „Desktop-Apps das Deaktivieren des Screenshotrahmens erlauben“ einschalten.</p>
+    <h2>Gelber Rahmen</h2>
+    <div class="box">
+      <p>Bei der Fensteraufnahme zeichnet Windows einen gelben Rahmen um das Spiel. Abschalten: <b>Datenschutz und Sicherheit → Screenshotrahmen</b> → „Desktop-Apps das Deaktivieren des Screenshotrahmens erlauben“ einschalten.</p>
       <button class="btn secondary" type="button" id="border">Windows-Einstellung öffnen</button>
     </div>
-    <div class="row">
-      <label class="field"><span>Ton-Versatz (ms)</span>
-        <input type="number" id="offset" min="-3000" max="3000" step="10">
-        <p class="hint">Negativ = Ton früher</p></label>
-      <label class="field"><span>Upload-Limit (kbit/s)</span>
-        <input type="number" id="limit" min="-1" step="500">
-        <p class="hint">0 = automatisch (1,5 × Bitrate), -1 = unbegrenzt</p></label>
-    </div>
-    <label class="field"><span>Adresse des Pi</span>
-      <input type="text" id="server" spellcheck="false">
-      <p class="hint">Eine Änderung wirkt nach einem Neustart des Programms.</p></label>
-    <label class="check"><input type="checkbox" id="autostart"> Mit Windows starten</label>
-    <div class="actions">
-      <button class="btn" type="submit">PC-Einstellungen speichern</button>
-      <button class="btn secondary" type="button" id="restart" hidden>Programm neu starten</button>
-      <span class="msg" id="pc-msg" role="status"></span>
-    </div>
-  </form>
+  </section>
 
-  <form id="remote">
-    <h2>Qualität & Übertragung</h2>
+  <section class="page" id="page-quality" hidden>
+    <h1>Qualität</h1>
     <p>Wird auf dem Pi gespeichert, genau wie auf der Website. Gilt ab dem nächsten Match.</p>
+    <p class="msg" id="remote-msg" role="status"></p>
     <div class="row">
       <label class="field"><span>Auflösung</span>
-        <select id="res">
+        <select id="res" data-remote>
           <option value="1280x720">1280 × 720</option>
           <option value="1920x1080">1920 × 1080</option>
           <option value="2560x1440">2560 × 1440</option>
           <option value="3840x2160">3840 × 2160</option>
         </select></label>
       <label class="field"><span>Bilder pro Sekunde</span>
-        <select id="fps"><option>30</option><option>60</option><option>120</option><option>144</option></select></label>
+        <select id="fps" data-remote><option>30</option><option>60</option><option>120</option><option>144</option></select></label>
     </div>
     <label class="field"><span>Bitrate (kbit/s)</span>
-      <input type="number" id="br" min="1000" max="100000" step="500">
+      <input type="number" id="br" min="1000" max="100000" step="500" data-remote>
       <p class="hint" id="estimate"></p></label>
-    <label class="field"><span>Übertragung zum Pi</span>
-      <select id="tr">
-        <option value="segments">Zwischenspeichern: 10-s-Stücke auf der Festplatte, dann hochladen</option>
-        <option value="stream">Direkt streamen: ohne Festplatte, live zum Pi</option>
-      </select></label>
-    <div class="actions">
-      <button class="btn" type="submit">Auf dem Pi speichern</button>
-      <span class="msg" id="remote-msg" role="status"></span>
-    </div>
-  </form>
+  </section>
 
-  <details>
-    <summary>Protokoll</summary>
-    <pre id="log"></pre>
-  </details>
+  <section class="page" id="page-audio" hidden>
+    <h1>Ton</h1>
+    <p>Spur 1 ist der Valorant-Sound, Spur 2 dein Mikrofon.</p>
+    <label class="field"><span>Ton-Versatz (ms)</span>
+      <input type="number" id="offset" min="-3000" max="3000" step="10" data-pc>
+      <p class="hint">Liegt der Ton hinter dem Bild, einen negativen Wert eintragen (z.B. -300). Zum Messen kurz ins Mikro klatschen und im Video vergleichen.</p></label>
+  </section>
+
+  <section class="page" id="page-transfer" hidden>
+    <h1>Übertragung</h1>
+    <p>Wie die Aufnahme zum Pi kommt. Gilt ab dem nächsten Match.</p>
+    <fieldset>
+      <legend>Methode</legend>
+      <label class="choice"><input type="radio" name="tr" value="segments" data-remote>
+        <span>Zwischenspeichern<small>10-Sekunden-Stücke auf der PC-Festplatte, dann hochladen. Übersteht auch lange Netzwerkausfälle.</small></span></label>
+      <label class="choice"><input type="radio" name="tr" value="stream" data-remote>
+        <span>Direkt streamen<small>Ohne Festplatte live zum Pi. Ausfälle bis ca. 1 Minute werden im Arbeitsspeicher überbrückt.</small></span></label>
+    </fieldset>
+    <label class="field"><span>Upload-Limit (kbit/s)</span>
+      <input type="number" id="limit" min="-1" step="500" data-pc>
+      <p class="hint">0 = automatisch (1,5 × Bitrate), -1 = unbegrenzt. Ungebremste Uploads können im Spiel Ping-Spitzen verursachen.</p></label>
+  </section>
+
+  <section class="page" id="page-pi" hidden>
+    <h1>Pi-Verbindung</h1>
+    <p>Wohin ValRecorder die Aufnahmen schickt.</p>
+    <label class="field"><span>Adresse des Pi</span>
+      <input type="text" id="server" spellcheck="false" data-pc>
+      <p class="hint">Eine Änderung wirkt nach einem Neustart des Programms.</p></label>
+    <p><button class="btn secondary" type="button" id="open-site">Aufnahmen-Website öffnen</button></p>
+  </section>
+
+  <section class="page" id="page-general" hidden>
+    <h1>Allgemein</h1>
+    <p>Programm und Windows.</p>
+    <label class="switch"><span><b>Mit Windows starten</b><span class="hint">ValRecorder läuft dann immer im Hintergrund und nimmt jedes Match auf.</span></span>
+      <input type="checkbox" id="autostart" data-pc></label>
+    <p><button class="btn secondary" type="button" id="restart">Programm neu starten</button></p>
+    <p class="msg" id="gen-msg" role="status"></p>
+  </section>
 </main>
+
+<div class="savebar" id="savebar" hidden role="region" aria-label="Ungespeicherte Änderungen">
+  <span class="text" id="save-text">Du hast ungespeicherte Änderungen.</span>
+  <button class="btn link" type="button" id="reset">Zurücksetzen</button>
+  <button class="btn go" type="button" id="save">Speichern</button>
+</div>
+
 <script>
 const token = location.hash.slice(1);
 const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
 const call = (method, path, body) => fetch(path, {
   method, headers: { "X-Token": token, "Content-Type": "application/json" },
   body: body ? JSON.stringify(body) : undefined });
-function say(el, ok, text) { el.className = "msg " + (ok ? "ok" : "bad"); el.textContent = text; }
 const fmtTime = s => { s = Math.floor(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const captureName = { gfx: "Fenster", dda: "Monitor" };
 const transportName = { segments: "Zwischenspeichern", stream: "Direkt streamen" };
 
+/* ---------- navigation ---------- */
+function show(page) {
+  for (const b of $$(".nav")) {
+    if (b.dataset.page === page) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  }
+  for (const p of $$(".page")) p.hidden = p.id !== "page-" + page;
+  sessionStorage.setItem("page", page);
+  if (page === "log") { const l = $("#log"); l.scrollTop = l.scrollHeight; }
+}
+for (const b of $$(".nav")) b.onclick = () => show(b.dataset.page);
+show(sessionStorage.getItem("page") || "status");
+
+/* ---------- live status ---------- */
 async function refresh() {
   let s;
   try { s = await (await call("GET", "/api/state")).json(); }
-  catch { $("#st-text").textContent = "Programm läuft nicht mehr"; $("#status").dataset.icon = "warn"; return; }
-  $("#status").dataset.icon = s.icon || "idle";
+  catch { for (const el of [$("#mini"), $("#status")]) el.dataset.icon = "warn";
+    $("#mini-sub").textContent = $("#st-text").textContent = "Programm läuft nicht mehr"; return; }
+  const icon = s.icon || "idle";
+  $("#mini").dataset.icon = $("#status").dataset.icon = icon;
   $("#st-text").textContent = s.recording ? "Nimmt auf" : s.status;
-  $("#st-match").innerHTML = s.recording
-    ? `${s.map || "Match"} ${s.mode ? "(" + s.mode + ")" : ""} – <b>${s.ally}:${s.enemy}</b> – ${fmtTime(s.seconds)}`
-    : "";
+  $("#mini-title").textContent = s.recording ? `${s.map || "Match"} ${s.ally}:${s.enemy}` : "ValRecorder";
+  $("#mini-sub").textContent = s.recording ? `Nimmt auf – ${fmtTime(s.seconds)}` : s.status;
+  const m = $("#st-match");
+  m.textContent = "";
+  if (s.recording) {
+    m.append(`${s.map || "Match"}${s.mode ? " (" + s.mode + ")" : ""} – `);
+    const b = document.createElement("b"); b.textContent = `${s.ally}:${s.enemy}`;
+    m.append(b, ` – ${fmtTime(s.seconds)}`);
+  }
   const facts = [];
-  if (s.encoder) facts.push(["Encoder", s.encoder]);
   if (s.recording && s.capture) facts.push(["Aufnahme", captureName[s.capture] || s.capture]);
   if (s.recording && s.transport) facts.push(["Übertragung", transportName[s.transport] || s.transport]);
-  if (s.pending_mb > 0.5) facts.push(["Noch hochzuladen", s.pending_mb.toFixed(0) + " MB"]);
-  facts.push(["Version", s.version]);
-  $("#facts").innerHTML = "";
+  if (s.encoder) facts.push(["Encoder", s.encoder]);
+  facts.push(["Noch hochzuladen", s.pending_mb > 0.5 ? s.pending_mb.toFixed(0) + " MB" : "nichts"]);
+  $("#facts").textContent = "";
   for (const [k, v] of facts) {
-    const li = document.createElement("li");
-    li.append(k + ": ");
-    const sp = document.createElement("span"); sp.textContent = v; li.append(sp);
-    $("#facts").append(li);
+    const dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = k; dd.textContent = v; $("#facts").append(dt, dd);
   }
+  $("#ver").textContent = "Version " + s.version;
   const log = $("#log"), atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
   log.textContent = (s.log || []).join("\n");
   if (atBottom) log.scrollTop = log.scrollHeight;
 }
 
-let savedServer = "";
-async function loadPC() {
-  const c = await (await call("GET", "/api/config")).json();
+/* ---------- settings: one save bar for PC and Pi ---------- */
+let pc = null, remote = null;
+function pcForm() {
+  return { capture: $("[name=capture]:checked")?.value || "", audio_offset_ms: Number($("#offset").value),
+    upload_limit_kbps: Number($("#limit").value), server: $("#server").value.trim(), autostart: $("#autostart").checked };
+}
+function remoteForm() {
+  const [w, h] = $("#res").value.split("x").map(Number);
+  return { width: w, height: h, fps: Number($("#fps").value), bitrate_kbps: Number($("#br").value),
+    transport: $("[name=tr]:checked")?.value || "segments" };
+}
+function fillPC(c) {
   const cap = (c.capture || "").toLowerCase().replace("auto", "");
-  for (const r of document.querySelectorAll("[name=capture]")) r.checked = r.value === cap;
+  for (const r of $$("[name=capture]")) r.checked = r.value === cap;
   $("#offset").value = c.audio_offset_ms || 0;
   $("#limit").value = c.upload_limit_kbps || 0;
-  $("#server").value = savedServer = c.server;
+  $("#server").value = c.server;
   $("#autostart").checked = c.autostart;
 }
-$("#pc").onsubmit = async e => {
-  e.preventDefault();
-  const body = {
-    capture: document.querySelector("[name=capture]:checked")?.value || "",
-    audio_offset_ms: Number($("#offset").value), upload_limit_kbps: Number($("#limit").value),
-    server: $("#server").value, autostart: $("#autostart").checked };
-  const r = await call("PUT", "/api/config", body);
-  if (!r.ok) return say($("#pc-msg"), false, await r.text());
-  const c = await r.json();
-  const restart = c.server !== savedServer;
-  say($("#pc-msg"), true, restart ? "Gespeichert. Neue Pi-Adresse gilt nach einem Neustart." : "Gespeichert.");
-  $("#restart").hidden = !restart;
-  if (restart) loadRemote();
+function fillRemote(s) {
+  const v = `${s.width}x${s.height}`;
+  if (![...$("#res").options].some(o => o.value === v)) $("#res").add(new Option(`${s.width} × ${s.height}`, v));
+  $("#res").value = v; $("#fps").value = String(s.fps); $("#br").value = s.bitrate_kbps;
+  for (const r of $$("[name=tr]")) r.checked = r.value === (s.transport || "segments");
+  estimate();
+}
+function estimate() {
+  const gb = Number($("#br").value) * 1000 * 3600 / 8 / (1 << 30);
+  $("#estimate").textContent = `Ungefähr ${gb.toFixed(1).replace(".", ",")} GB pro Stunde.`;
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const pcNorm = c => ({ capture: (c.capture || "").toLowerCase().replace("auto", ""), audio_offset_ms: c.audio_offset_ms || 0,
+  upload_limit_kbps: c.upload_limit_kbps || 0, server: c.server, autostart: !!c.autostart });
+const remoteNorm = s => ({ width: s.width, height: s.height, fps: s.fps, bitrate_kbps: s.bitrate_kbps, transport: s.transport || "segments" });
+function dirty() {
+  return { pc: !!pc && !same(pcNorm(pcForm()), pcNorm(pc)), remote: !!remote && !same(remoteForm(), remoteNorm(remote)) };
+}
+function updateBar(error) {
+  const d = dirty();
+  $("#savebar").hidden = !(d.pc || d.remote);
+  $("#savebar").classList.toggle("bad", !!error);
+  $("#save-text").textContent = error || "Du hast ungespeicherte Änderungen.";
+}
+document.addEventListener("input", e => {
+  if (!e.target.matches("[data-pc],[data-remote]")) return;
+  if (e.target.id === "br") estimate();
+  updateBar();
+});
+document.addEventListener("change", e => { if (e.target.matches("[data-pc],[data-remote]")) updateBar(); });
+
+async function loadPC() { pc = await (await call("GET", "/api/config")).json(); fillPC(pc); }
+async function loadRemote() {
+  const r = await call("GET", "/api/remote");
+  const ok = r.ok;
+  for (const el of $$("[data-remote]")) el.disabled = !ok;
+  if (!ok) {
+    remote = null;
+    $("#remote-msg").className = "msg bad";
+    $("#remote-msg").textContent = (await r.text()) + " – Qualität und Übertragung lassen sich gerade nicht ändern.";
+    return;
+  }
+  remote = await r.json(); fillRemote(remote); $("#remote-msg").textContent = "";
+}
+$("#reset").onclick = () => { if (pc) fillPC(pc); if (remote) fillRemote(remote); updateBar(); };
+$("#save").onclick = async () => {
+  const d = dirty(), errs = [];
+  let newServer = false;
+  if (d.pc) {
+    const r = await call("PUT", "/api/config", pcForm());
+    if (r.ok) { const old = pc.server; pc = await r.json(); newServer = pc.server !== old; fillPC(pc); }
+    else errs.push(await r.text());
+  }
+  if (d.remote) {
+    const r = await call("PUT", "/api/remote", remoteForm());
+    if (r.ok) { remote = await r.json(); fillRemote(remote); }
+    else errs.push("Pi: " + await r.text());
+  }
+  if (errs.length) return updateBar("Nicht gespeichert: " + errs.join(" – "));
+  updateBar();
+  if (newServer) {
+    show("general");
+    $("#gen-msg").className = "msg ok";
+    $("#gen-msg").textContent = "Neue Pi-Adresse gespeichert. Sie gilt nach einem Neustart.";
+    loadRemote();
+  }
 };
 $("#restart").onclick = async () => {
   await call("POST", "/api/restart");
-  say($("#pc-msg"), true, "Startet neu … dieses Fenster kann geschlossen werden.");
+  $("#gen-msg").className = "msg ok"; $("#gen-msg").textContent = "Startet neu … dieses Fenster schließt sich.";
 };
 $("#border").onclick = () => call("POST", "/api/border");
-
-const res = $("#res"), fps = $("#fps"), br = $("#br"), tr = $("#tr");
-function estimate() {
-  const gb = Number(br.value) * 1000 * 3600 / 8 / (1 << 30);
-  $("#estimate").textContent = `Ungefähr ${gb.toFixed(1).replace(".", ",")} GB pro Stunde.`;
-}
-br.oninput = estimate;
-async function loadRemote() {
-  const r = await call("GET", "/api/remote");
-  if (!r.ok) { say($("#remote-msg"), false, await r.text()); return; }
-  const s = await r.json();
-  const v = `${s.width}x${s.height}`;
-  if (![...res.options].some(o => o.value === v)) res.add(new Option(`${s.width} × ${s.height}`, v));
-  res.value = v; fps.value = String(s.fps); br.value = s.bitrate_kbps; tr.value = s.transport || "segments";
-  estimate(); $("#remote-msg").textContent = "";
-}
-$("#remote").onsubmit = async e => {
-  e.preventDefault();
-  const [w, h] = res.value.split("x").map(Number);
-  const r = await call("PUT", "/api/remote", { width: w, height: h, fps: Number(fps.value),
-    bitrate_kbps: Number(br.value), transport: tr.value });
-  say($("#remote-msg"), r.ok, r.ok ? "Auf dem Pi gespeichert." : "Nicht gespeichert: " + await r.text());
-};
+$("#open-site").onclick = () => call("POST", "/api/open-site");
 
 refresh(); loadPC(); loadRemote();
 setInterval(refresh, 1000);
