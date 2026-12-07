@@ -91,4 +91,22 @@ func TestRecorderReportsEarlyExit(t *testing.T) {
 		t.Fatal("ffmpeg with bad encoder did not exit")
 	}
 	_ = rec.Stop(time.Second)
+	if rec.Output() == "" {
+		t.Fatal("Output() is empty after ffmpeg failed")
+	}
+}
+
+// When ffmpeg dies during startup, its last error line must end up in the
+// returned error so valrecorder.log alone explains the failure.
+func TestRecorderStartErrorIncludesFFmpegOutput(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "fakeffmpeg")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\necho 'Error opening input files: Invalid argument' >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	o := RecOpts{Encoder: "libx264", Capture: "test", Width: 640, Height: 360, FPS: 30, BitrateKbps: 1000, OutDir: dir}
+	_, err := StartRecorder(script, o, toneSource, toneSource, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "Error opening input files: Invalid argument") {
+		t.Fatalf("error %v does not contain ffmpeg output", err)
+	}
 }

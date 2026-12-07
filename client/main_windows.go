@@ -404,7 +404,7 @@ func (a *App) startWithFallback(o RecOpts, game, mic AudioSource) (*Recorder, er
 		if err == nil {
 			select {
 			case <-rec.Exited: // died right away (e.g. window not found)
-				err = fmt.Errorf("ffmpeg (%s) beendet sich sofort", capture)
+				err = fmt.Errorf("ffmpeg (%s) beendet sich sofort: %s", capture, rec.Output())
 			case <-time.After(5 * time.Second):
 				logf("recording with %s capture, encoder %s", capture, o.Encoder)
 				return rec, nil

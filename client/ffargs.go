@@ -68,7 +68,7 @@ func encoderArgs(o RecOpts) []string {
 
 func buildArgs(o RecOpts) []string {
 	audioIn := func(port int) []string {
-		a := []string{"-thread_queue_size", "4096", "-f", "s16le", "-ar", "48000", "-ac", "2"}
+		a := []string{"-f", "s16le", "-ar", "48000", "-ac", "2"}
 		if o.AudioOffsetMs != 0 {
 			a = append(a, "-itsoffset", fmt.Sprintf("%.3f", float64(o.AudioOffsetMs)/1000))
 		}

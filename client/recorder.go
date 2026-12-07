@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
 )
@@ -27,7 +28,11 @@ type Recorder struct {
 	conns  []net.Conn
 	wg     sync.WaitGroup
 	once   sync.Once
+	tail   *tailBuffer
 }
+
+// Output returns the last lines ffmpeg printed (for error messages).
+func (r *Recorder) Output() string { return r.tail.String() }
 
 func freePort() (int, error) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -50,8 +55,9 @@ func StartRecorder(ffmpeg string, o RecOpts, game, mic AudioSource, logw io.Writ
 	}
 	cmd := exec.Command(ffmpeg, buildArgs(o)...)
 	prepareCmd(cmd)
-	cmd.Stdout = logw
-	cmd.Stderr = logw
+	tail := &tailBuffer{}
+	cmd.Stdout = io.MultiWriter(logw, tail)
+	cmd.Stderr = cmd.Stdout
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -59,7 +65,7 @@ func StartRecorder(ffmpeg string, o RecOpts, game, mic AudioSource, logw io.Writ
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	r := &Recorder{Start: time.Now(), Exited: make(chan struct{}), cmd: cmd, stdin: stdin}
+	r := &Recorder{Start: time.Now(), Exited: make(chan struct{}), cmd: cmd, stdin: stdin, tail: tail}
 	go func() { _ = cmd.Wait(); close(r.Exited) }()
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -72,6 +78,9 @@ func StartRecorder(ffmpeg string, o RecOpts, game, mic AudioSource, logw io.Writ
 		conn, err := dialRetry(src.port, r.Exited, 15*time.Second)
 		if err != nil {
 			_ = r.Stop(time.Second)
+			if t := tail.String(); t != "" {
+				err = fmt.Errorf("%v: %s", err, t)
+			}
 			return nil, err
 		}
 		r.conns = append(r.conns, conn)
@@ -129,4 +138,29 @@ func (r *Recorder) Stop(timeout time.Duration) error {
 		}
 	})
 	return err
+}
+
+// tailBuffer keeps the last bytes of ffmpeg's output for error messages.
+type tailBuffer struct {
+	mu  sync.Mutex
+	buf []byte
+}
+
+const tailMax = 600
+
+func (t *tailBuffer) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.buf = append(t.buf, p...)
+	if len(t.buf) > tailMax {
+		t.buf = t.buf[len(t.buf)-tailMax:]
+	}
+	return len(p), nil
+}
+
+// String returns the buffered output as one trimmed line.
+func (t *tailBuffer) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return strings.Join(strings.Fields(strings.ReplaceAll(string(t.buf), "\n", " | ")), " ")
 }

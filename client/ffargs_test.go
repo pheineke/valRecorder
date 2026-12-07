@@ -43,3 +43,14 @@ func TestBuildArgsQsvUsesNV12(t *testing.T) {
 		}
 	}
 }
+
+// FFmpeg 8 rejects -thread_queue_size before an input ("cannot be applied to
+// input url"), which killed every recording on the first real Windows test.
+func TestBuildArgsNoInputThreadQueueSize(t *testing.T) {
+	o := RecOpts{Encoder: "h264_nvenc", Capture: "gfx", Width: 1920, Height: 1080, FPS: 60, BitrateKbps: 8000, GamePort: 1, MicPort: 2, OutDir: "C:/x"}
+	for _, a := range buildArgs(o) {
+		if a == "-thread_queue_size" {
+			t.Fatal("-thread_queue_size must not be used as an input option")
+		}
+	}
+}
