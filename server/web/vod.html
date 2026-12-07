@@ -1,23 +1,33 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ValRecorder – Aufnahme</title>
+<title>ValRecorder – Match</title>
 <link rel="stylesheet" href="/app.css">
 <link rel="icon" href="/favicon.svg">
 </head>
 <body>
 <main id="main" class="vodpage">
-  <p class="muted">Lade …</p>
+  <p class="muted">Loading …</p>
 </main>
 <script src="/app.js"></script>
 <script src="/hls.min.js"></script>
 <script>
 header("");
+const setTop = () => document.documentElement.style.setProperty("--front-top", $("main").offsetTop + "px");
+setTop(); addEventListener("resize", setTop);
 const id = new URLSearchParams(location.search).get("id");
-let vod, video, mic, hls, mode, match = null;
-const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let vod, video, mic, hls, mode, match = null, full = null, ranks = {};
+const ui = { player: null, round: 0, kill: -1, econ: "loadout" };
+
+/* ---------- formatting ---------- */
+const nf = (x, d = 0) => Number(x).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const signed = n => (n > 0 ? "+" : n < 0 ? "−" : "") + nf(Math.abs(n));
+const kd = (k, d) => nf(d ? k / d : k, 2);
+const clock = ms => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const rankName = t => ranks[t] || (t ? "Rank " + t : "Unranked");
+const rankImg = t => t > 2 ? `<img class="rank" src="/ranks/${t}.png" alt="${esc(rankName(t))}" title="${esc(rankName(t))}" loading="lazy">` : `<span class="rank none" title="Unranked"></span>`;
 
 const svg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const icons = {
@@ -25,31 +35,45 @@ const icons = {
   micOff: svg('<path d="M9 9v2a3 3 0 0 0 5 2.2M15 9.3V5a3 3 0 0 0-5.9-.7M19 11a7 7 0 0 1-1.2 3.9M5 11a7 7 0 0 0 11.6 5.3M12 18v3M3 3l18 18"/>'),
   mic: svg('<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
   trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
-  chevron: `<svg viewBox="0 0 44 20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M3 4l19 12L41 4"/></svg>`,
-  Eliminated: svg('<path d="M12 3a7 7 0 0 0-7 7c0 2.4 1.2 4 3 5v3h8v-3c1.8-1 3-2.6 3-5a7 7 0 0 0-7-7z"/><circle cx="9.5" cy="10.5" r="1.3"/><circle cx="14.5" cy="10.5" r="1.3"/><path d="M10 21h4"/>'),
-  "Bomb detonated": svg('<circle cx="11" cy="14" r="7"/><path d="M15 8l3-3M18 2v2M21 5h-2"/>'),
-  "Bomb defused": svg('<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6l8-3z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>'),
-  "Round timer expired": svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>'),
+  play: svg('<path d="M7 4l13 8-13 8z"/>'),
+  skull: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a8 8 0 0 0-8 8c0 2.7 1.3 4.6 3 5.8V19h3v-2h1.5v2h1v-2H14v2h3v-3.2c1.700-1.200 3-3.100 3-5.800a8 8 0 0 0-8-8zM9 13.200a1.800 1.800 0 1 1 0-3.600 1.800 1.800 0 0 1 0 3.600zm6 0a1.800 1.800 0 1 1 0-3.600 1.800 1.800 0 0 1 0 3.600z"/></svg>`,
+  Eliminated: svg('<path d="M12 3a7 7 0 0 0-7 7c0 2.4 1.2 4 3 5v3h8v-3c1.800-1 3-2.600 3-5a7 7 0 0 0-7-7z"/><circle cx="9.5" cy="10.5" r="1.3"/><circle cx="14.5" cy="10.5" r="1.3"/><path d="M10 21h4"/>'),
+  "Bomb detonated": svg('<path d="M12 2l2 5.500 5-2.500-2.500 5 5.500 2-5.500 2 2.500 5-5-2.500-2 5.500-2-5.500-5 2.500 2.500-5L2 12l5.500-2L5 5l5 2.500z"/>'),
+  "Bomb defused": svg('<path d="M12 3l8 3v6c0 4.500-3.400 8-8 9-4.600-1-8-4.500-8-9V6l8-3z"/><path d="M8.500 12l2.500 2.500 4.500-5"/>'),
+  "Round timer expired": svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.500 2M9 2h6"/>'),
+  Surrendered: svg('<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>'),
 };
-const endName = { Eliminated: "Alle ausgeschaltet", "Bomb detonated": "Spike explodiert", "Bomb defused": "Spike entschärft",
-  "Round timer expired": "Zeit abgelaufen", Surrendered: "Aufgegeben" };
+const endName = { Eliminated: "elimination", "Bomb detonated": "spike detonated", "Bomb defused": "spike defused",
+  "Round timer expired": "time ran out", Surrendered: "surrender" };
+const endIcon = e => icons[e] || icons.Eliminated;
+
+/* ---------- match helpers ---------- */
+const P = pid => full.players.find(p => p.id === pid);
+const pname = p => (p?.name || "").split("#")[0] || p?.agent_name || "Player";
+const ptag = p => (p?.name || "").split("#")[1] || "";
+const whoHTML = p => `<span class="who"><img src="/agents/${esc(p.agent)}.png" alt="" loading="lazy"><span>${esc(pname(p))}${ptag(p) ? `<small class="tagline">#${esc(ptag(p))}</small>` : ""}${p.name ? `<small>${esc(p.agent_name || "")}</small>` : ""}</span></span>`;
+const side = p => full.ffa ? "" : p.ally ? "ally" : "enemy";
+const teamName = ally => ally ? "Your team" : "Enemy team";
+const myTeamId = () => full.teams.find(t => t.ally)?.id;
+const tone = n => n > 0 ? "good" : n < 0 ? "bad" : "";
 
 async function fetchVod() {
   const r = await fetch("/api/vods/" + encodeURIComponent(id));
   return r.ok ? r.json() : null;
 }
 
+/* ---------- video ---------- */
 function roundsHTML(v) {
   if (!v.rounds?.length) return "";
   let pa = 0, pe = 0;
   const items = v.rounds.map((r, i) => {
     const cls = r.ally > pa ? "w" : r.enemy > pe ? "l" : "";
-    const won = cls === "w" ? "gewonnen" : cls === "l" ? "verloren" : "";
+    const won = cls === "w" ? "won" : cls === "l" ? "lost" : "";
     pa = r.ally; pe = r.enemy;
-    return `<li><button class="${cls}" data-i="${i}" title="Runde ${i + 1} ${won} (${r.ally}:${r.enemy})"
-      aria-label="Zu Runde ${i + 1} springen, ${won}">${i + 1}</button></li>`;
+    return `<li><button class="${cls}" data-i="${i}" title="Round ${i + 1} ${won} (${r.ally}:${r.enemy})"
+      aria-label="Jump to round ${i + 1}, ${won}">${i + 1}</button></li>`;
   }).join("");
-  return `<ol class="rounds" id="rounds" aria-label="Runden im Video">${items}</ol>`;
+  return `<ol class="rounds" id="rounds" aria-label="Rounds in the video">${items}</ol>`;
 }
 
 // Round i starts where round i-1 ended (first round starts at 0).
@@ -61,80 +85,86 @@ function seekRound(i) {
   video.play();
 }
 
+function headScore(v) {
+  const p = v.match?.placement;
+  if (p) return `<span class="score ${p === 1 ? "win" : "none"}" aria-label="Place ${p}">#${p}</span>`;
+  return scoreHTML(v);
+}
+
+function boardPlaceholder(v) {
+  if (v.source === "obs") return `<p class="empty-note">OBS recordings have no match data.</p>`;
+  if (v.status === "recording") return `<p class="empty-note">The scoreboard shows up a few minutes after the match.</p>`;
+  return `<p class="empty-note">No match data yet. ValRecorder fetches it through the Riot client after the match, usually within a few minutes, as long as the client is running.</p>`;
+}
+
+const VIEWS = [["overview", "Match overview"], ["scoreboard", "Scoreboard"], ["performance", "Performance"],
+  ["economy", "Economy"], ["rounds", "Rounds"], ["duels", "Duels"]];
+
 function render(v) {
   const d = new Date(v.started_at);
-  const date = d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const date = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const live = v.status === "recording", ready = v.status === "ready";
   const base = `/vods/${encodeURIComponent(v.id)}/`;
   const mode = modeName(v);
   document.title = `ValRecorder – ${title(v)} ${fmtTime(d)}`;
   $("#main").innerHTML = `
-  <section class="screen" id="top">
+  <div class="mhead">
     <div class="vhead">
       ${agentImg(v)}
-      <div><h1>${mode ? `${esc(mode)} <span class="on">auf</span> ` : ""}${esc(title(v))} ${statusBadge(v)}</h1>
-      <p class="when">${esc(date)}, ${fmtTime(d)} Uhr${v.duration ? " · " + fmtDuration(v.duration) : ""}</p></div>
+      <div><h1>${mode ? `${esc(mode)} <span class="on">on</span> ` : ""}${esc(title(v))} ${statusBadge(v)}</h1>
+      <p class="when">${esc(date)}, ${fmtTime(d)}${v.duration ? " · " + fmtDuration(v.duration) : ""}<span id="avg"></span></p></div>
       ${headScore(v)}
     </div>
+    <nav class="tabs mtabs" id="tabs" aria-label="Match views" hidden>${VIEWS.map(([k, t]) => `<a href="#${k}" data-view="${k}">${t}</a>`).join("")}</nav>
+  </div>
+  <section class="mview" id="v-overview" aria-label="Match overview">
     <div class="split">
       <div>
-        ${v.status === "finalizing" ? `<p>Das Match ist vorbei, das Video wird gerade zusammengesetzt. Die Seite lädt sich gleich neu.</p>` : ""}
-        ${v.status === "error" ? `<p class="bad">Fertigstellen fehlgeschlagen: ${esc(v.error)}</p>` : ""}
+        ${v.status === "finalizing" ? `<p>The match is over and the video is being put together. This page reloads by itself.</p>` : ""}
+        ${v.status === "error" ? `<p class="bad">Finalizing failed: ${esc(v.error)}</p>` : ""}
         ${live || ready ? `<div class="player"><video id="video" controls playsinline preload="metadata"></video></div>` : ""}
         <div id="roundsWrap">${roundsHTML(v)}</div>
-        <div class="opts" role="group" aria-label="Video-Optionen">
-          ${ready ? `<a class="ibtn primary" href="${base}video.mp4?dl=1" download title="Spielton und Mikro als getrennte Tonspuren">${icons.download}<span class="txt">Herunterladen</span></a>
-          ${v.has_mic ? `<a class="ibtn" href="${base}nomic.mp4?dl=1" download title="Nur Spielton, fertig für YouTube">${icons.micOff}<span class="txt">Ohne Mikro</span></a>
-          <a class="ibtn" href="${base}mic.m4a?dl=1" download title="Nur die Mikrofon-Spur">${icons.mic}<span class="txt">Nur Mikro</span></a>
+        <div class="opts" role="group" aria-label="Video options">
+          ${ready ? `<a class="ibtn primary" href="${base}video.mp4?dl=1" download title="Game sound and microphone as separate audio tracks">${icons.download}<span class="txt">Download</span></a>
+          ${v.has_mic ? `<a class="ibtn" href="${base}nomic.mp4?dl=1" download title="Game sound only, ready for YouTube">${icons.micOff}<span class="txt">Without mic</span></a>
+          <a class="ibtn" href="${base}mic.m4a?dl=1" download title="Only the microphone track">${icons.mic}<span class="txt">Mic only</span></a>
           <span class="sep" aria-hidden="true"></span>
-          <button class="ibtn" type="button" id="micOn" aria-pressed="true" title="Mikrofon beim Abspielen mithören">${icons.mic}<span class="txt">Mikro an</span></button>
-          <label class="vol">Lautstärke <input type="range" id="micVol" min="0" max="1" step="0.05" value="1"></label>` : ""}` : ""}
-          <button class="ibtn danger push" type="button" id="del" title="Aufnahme löschen">${icons.trash}<span class="txt">Löschen</span></button>
+          <button class="ibtn" type="button" id="micOn" aria-pressed="true" title="Hear the microphone during playback">${icons.mic}<span class="txt">Mic on</span></button>
+          <label class="vol">Volume <input type="range" id="micVol" min="0" max="1" step="0.05" value="1"></label>` : ""}` : ""}
+          <button class="ibtn danger push" type="button" id="del" title="Delete this recording">${icons.trash}<span class="txt">Delete</span></button>
         </div>
-        ${live ? `<p class="note">Live: Die Aufnahme läuft noch, du siehst sie mit etwa 10–20 Sekunden Verzögerung${v.source === "obs" ? "" : " (nur Spielton)"}.</p>` : ""}
+        ${live ? `<p class="note">Live: the recording is still running, you see it about 10–20 seconds behind${v.source === "obs" ? "" : " (game sound only)"}.</p>` : ""}
       </div>
-      <aside class="panel" id="board" aria-label="Scoreboard">${boardPlaceholder(v)}</aside>
+      <aside class="panel fill" id="board" aria-label="Scoreboard" tabindex="0">${boardPlaceholder(v)}</aside>
     </div>
-    <a class="more" href="#runden" id="more" hidden>Runden und Details${icons.chevron}</a>
   </section>
-  <section class="screen" id="runden" hidden></section>
-  <section class="screen" id="leistung" hidden></section>`;
+  ${VIEWS.slice(1).map(([k, t]) => `<section class="mview" id="v-${k}" aria-label="${t}" hidden></section>`).join("")}`;
   if (v.match) loadMatch(v);
 
   $("#del").onclick = async () => {
-    if (!confirm("Diese Aufnahme endgültig löschen?")) return;
+    if (!confirm("Delete this recording for good?")) return;
     await fetch("/api/vods/" + encodeURIComponent(v.id), { method: "DELETE" });
     location.href = "/";
   };
 
   video = $("#video");
-  if (!video) return;
-  if (ready) {
-    video.src = base + "video.mp4";
-    if (v.has_mic) setupMic(base + "mic.m4a");
-  } else if (live) {
-    const src = base + "live.m3u8";
-    if (window.Hls && Hls.isSupported()) {
-      hls = new Hls({ liveSyncDurationCount: 2 });
-      hls.loadSource(src);
-      hls.attachMedia(video);
-    } else {
-      video.src = src;
+  if (video) {
+    if (ready) {
+      video.src = base + "video.mp4";
+      if (v.has_mic) setupMic(base + "mic.m4a");
+    } else if (live) {
+      const src = base + "live.m3u8";
+      if (window.Hls && Hls.isSupported()) {
+        hls = new Hls({ liveSyncDurationCount: 2 });
+        hls.loadSource(src);
+        hls.attachMedia(video);
+      } else {
+        video.src = src;
+      }
     }
+    bindRounds();
   }
-  bindRounds();
-}
-
-function headScore(v) {
-  const p = v.match?.placement;
-  if (p) return `<span class="score ${p === 1 ? "win" : "none"}" aria-label="Platz ${p}">${p}. Platz</span>`;
-  return scoreHTML(v);
-}
-
-function boardPlaceholder(v) {
-  if (v.source === "obs") return `<p class="empty-note">Für OBS-Aufnahmen gibt es keine Matchdaten.</p>`;
-  if (v.status === "recording") return `<p class="empty-note">Das Scoreboard erscheint ein paar Minuten nach dem Match.</p>`;
-  return `<p class="empty-note">Noch keine Matchdaten. ValRecorder holt sie nach dem Match über den Riot-Client, solange er läuft – meist nach wenigen Minuten.</p>`;
+  setView();
 }
 
 function bindRounds() {
@@ -163,7 +193,7 @@ function setupMic(src) {
   const apply = () => {
     const pressed = on.getAttribute("aria-pressed") === "true";
     mic.muted = !pressed || video.muted; mic.volume = Number(vol.value);
-    on.querySelector(".txt").textContent = pressed ? "Mikro an" : "Mikro aus";
+    on.querySelector(".txt").textContent = pressed ? "Mic on" : "Mic off";
   };
   on.onclick = () => { on.setAttribute("aria-pressed", String(on.getAttribute("aria-pressed") !== "true")); apply(); };
   vol.oninput = apply; apply();
@@ -178,114 +208,259 @@ function setupMic(src) {
   setInterval(() => { if (!video.paused) sync(); }, 1000);
 }
 
-/* ---------- match data ---------- */
-function boardHTML(m, players) {
-  const ffa = !!m.placement;
-  const cols = ffa ? 4 : 5;
-  const row = (p, i) => `<tr class="${p.me ? "me" : ""} ${ffa ? "" : p.ally ? "ally" : "enemy"}">
-      ${ffa ? `<td class="rank">${i + 1}.</td>` : ""}
-      <td><div class="who"><img src="/agents/${esc(p.agent)}.png" alt="" loading="lazy"><span>${esc(p.name)}<small>${esc(p.agent_name || "")}</small></span></div></td>
-      <td class="num">${p.kills} / ${p.deaths} / ${p.assists}</td>
-      ${ffa ? "" : `<td class="num">${p.acs}</td>`}
-      <td class="num opt">${p.hs}</td></tr>`;
-  const head = `<tr>${ffa ? "<th>#</th>" : ""}<th>Spieler</th><th class="num">K / D / A</th>${ffa ? "" : `<th class="num">ACS</th>`}<th class="num opt">HS%</th></tr>`;
-  if (ffa) return `<table class="board"><thead>${head}</thead><tbody>${players.map(row).join("")}</tbody></table>`;
-  const mine = players.filter(p => p.ally), theirs = players.filter(p => !p.ally);
-  return `<table class="board"><thead>${head}</thead>
-    <tbody><tr class="team ally"><td colspan="${cols}">Dein Team · ${m.ally_rounds}</td></tr>${mine.map(row).join("")}</tbody>
-    <tbody><tr class="team enemy"><td colspan="${cols}">Gegner · ${m.enemy_rounds}</td></tr>${theirs.map(row).join("")}</tbody></table>`;
+/* ---------- views ---------- */
+function availableViews() {
+  if (!full) return ["overview"];
+  return full.ffa ? ["overview", "scoreboard", "performance"] : VIEWS.map(v => v[0]);
 }
-
-function roundsScreen(rounds, queue) {
-  const half = { swiftplay: 4, spikerush: 3 }[queue] || 12;
-  const maxDmg = Math.max(150, ...rounds.map(r => r.damage));
-  const side = { attack: "Angriff", defense: "Verteidigung" };
-  let html = "";
-  rounds.forEach((r, i) => {
-    if (i === half || (i >= 2 * half && i === 2 * half)) html += `<div class="halftime">${i === half ? "Seitenwechsel" : "Verlängerung"}</div>`;
-    const tags = [];
-    if (r.first_kill) tags.push(`<span class="tag good">First Kill</span>`);
-    if (r.first_death) tags.push(`<span class="tag bad">First Death</span>`);
-    if (r.kills >= 3) tags.push(`<span class="tag good">${r.kills === 5 ? "Ace" : r.kills + "K"}</span>`);
-    if (r.planted) tags.push(`<span class="tag">Spike gelegt</span>`);
-    if (r.defused) tags.push(`<span class="tag">Entschärft</span>`);
-    if (r.died) tags.push(r.traded ? `<span class="tag">Gestorben, gerächt</span>` : `<span class="tag bad">Gestorben</span>`);
-    else tags.push(`<span class="tag good">Überlebt</span>`);
-    const seek = canSeek(i);
-    html += `<button class="rcard ${r.win ? "w" : "l"}" type="button" data-i="${i}" ${seek ? "" : "disabled"}
-        aria-label="Runde ${r.n}, ${r.win ? "gewonnen" : "verloren"}${seek ? ", im Video ansehen" : ""}">
-      <span class="rhead"><span class="rn">Runde ${r.n}</span><span class="sc">${r.ally} : ${r.enemy}</span></span>
-      <span class="end" title="${esc(endName[r.end] || r.end || "")}">${icons[r.end] || ""}<span>${esc(endName[r.end] || r.end || "")} · ${side[r.side] || ""}</span></span>
-      <span class="mine"><b>${r.kills} ${r.kills === 1 ? "Kill" : "Kills"}</b><span>${r.damage} Schaden</span>${r.loadout ? `<span>${r.loadout.toLocaleString("de-DE")} Cr</span>` : ""}</span>
-      <span class="bar" aria-hidden="true"><i style="width:${Math.round(100 * r.damage / maxDmg)}%"></i></span>
-      <span class="tags">${tags.join("")}</span>
-    </button>`;
+function setView() {
+  const ok = availableViews(), want = location.hash.slice(1), view = ok.includes(want) ? want : "overview";
+  document.querySelectorAll(".mview").forEach(el => el.hidden = el.id !== "v-" + view);
+  const tabs = $("#tabs");
+  if (!tabs) return;
+  tabs.hidden = ok.length < 2;
+  tabs.querySelectorAll("a").forEach(a => {
+    a.hidden = !ok.includes(a.dataset.view);
+    if (a.dataset.view === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
-  return `<h2>Runden</h2><p class="lead">Deine Runden im Überblick. Klick auf eine Runde springt im Video zum Rundenstart.</p>
-    <div class="rgrid" id="rgrid">${html}</div>`;
+}
+addEventListener("hashchange", setView);
+
+/* ---------- scoreboards ---------- */
+const COLS = {
+  rank: ["Rank", p => rankImg(p.tier), "c"],
+  acs: ["ACS", p => `<b>${p.acs}</b>`],
+  kda: ["K / D / A", p => `${p.kills} / ${p.deaths} / ${p.assists}`],
+  k: ["K", p => p.kills], d: ["D", p => p.deaths], a: ["A", p => p.assists],
+  pm: ["+/−", p => `<span class="${tone(p.kills - p.deaths)}">${signed(p.kills - p.deaths)}</span>`],
+  kd: ["K/D", p => `<span class="${tone(p.kills - p.deaths)}">${kd(p.kills, p.deaths)}</span>`],
+  dd: ["DDΔ", p => `<span class="${tone(p.dd_delta)}">${signed(p.dd_delta)}</span>`],
+  adr: ["ADR", p => nf(p.adr, 1)], hs: ["HS%", p => p.hs + "%"], kast: ["KAST", p => p.kast + "%"],
+  fk: ["FK", p => p.fk], fd: ["FD", p => p.fd], mk: ["MK", p => p.mk],
+};
+const COL_TITLE = { pm: "Kills minus deaths", dd: "Damage dealt minus damage taken, per round", adr: "Damage per round",
+  kast: "Rounds with a kill, an assist, survived or traded", fk: "First kills", fd: "First deaths", mk: "Rounds with 3 or more kills", acs: "Average combat score" };
+
+function boardHTML(keys, cls = "") {
+  const head = label => `<tr><th>${label}</th>${keys.map(k => `<th class="num${COLS[k][2] ? " " + COLS[k][2] : ""}" title="${COL_TITLE[k] || ""}">${COLS[k][0]}</th>`).join("")}</tr>`;
+  const row = (p, i) => `<tr class="${p.me ? "me" : ""} ${side(p)}"><td>${full.ffa ? `<span class="place">${i + 1}</span>` : ""}${whoHTML(p)}</td>
+    ${keys.map(k => `<td class="num${COLS[k][2] ? " " + COLS[k][2] : ""}">${COLS[k][1](p)}</td>`).join("")}</tr>`;
+  if (full.ffa) return `<table class="tbl sb ${cls}"><thead>${head("Player")}</thead><tbody>${full.players.map(row).join("")}</tbody></table>`;
+  return `<table class="tbl sb ${cls}">${full.teams.map(t => `<tbody class="${t.ally ? "ally" : "enemy"}">
+      ${head(`<span class="tname">${teamName(t.ally)}</span> <span class="tscore">${t.rounds}</span>${t.avg_tier ? `<span class="tavg">avg. ${esc(rankName(t.avg_tier))}</span>` : ""}`)}
+      ${full.players.filter(p => p.team === t.id).map(row).join("")}</tbody>`).join("")}</table>`;
 }
 
-function tile(label, value, cls = "", sub = "") {
-  return `<div class="tile"><span class="lbl">${label}</span><span class="val ${cls}">${value}</span>${sub ? `<span class="sub">${sub}</span>` : ""}</div>`;
+function timelineHTML() {
+  const mine = myTeamId();
+  return `<div class="timeline" style="--n:${full.rounds.length}" role="img" aria-label="Round results">
+    <span class="tl-lbl good">You <b>${full.teams[0].rounds}</b></span>${full.rounds.map(r => `<span class="tl ${r.winner === mine ? "w" : ""}" title="Round ${r.n}: ${r.winner === mine ? "won" : "lost"}, ${endName[r.end] || ""}">${r.winner === mine ? endIcon(r.end) : "·"}</span>`).join("")}
+    <span class="tl-lbl bad">Enemy <b>${full.teams[1].rounds}</b></span>${full.rounds.map(r => `<span class="tl ${r.winner !== mine ? "l" : ""}">${r.winner !== mine ? endIcon(r.end) : "·"}</span>`).join("")}
+    <span></span>${full.rounds.map(r => `<span class="tl-n">${r.n}</span>`).join("")}</div>`;
 }
 
-function performanceScreen(m, st, duels, roundList) {
-  const hasRounds = roundList.length > 0, rounds = roundList.length, survived = roundList.filter(r => !r.died).length;
-  const multi = st.multi || {};
-  const sign = n => (n > 0 ? "+" : "") + n;
-  let tiles = tile("K / D / A", `${m.kills}/${m.deaths}/${m.assists}`) +
-    tile("K/D", fmtKD(m.kills, m.deaths), m.kills >= m.deaths ? "good" : "bad") +
-    tile("Headshots", m.hs + " %");
-  if (hasRounds) {
-    tiles += tile("ACS", m.acs, "", "Punkte pro Runde") +
-      tile("ADR", st.adr, "", "Schaden pro Runde") +
-      tile("Schadens-Differenz", sign(st.dd_delta), st.dd_delta >= 0 ? "good" : "bad", "pro Runde, ausgeteilt minus erhalten") +
-      tile("KAST", st.kast + " %", "", "Runden mit Kill, Assist, überlebt oder gerächt") +
-      tile("Überlebt", Math.round(100 * survived / rounds) + " %", "", `${survived} von ${rounds} Runden`) +
-      tile("First Kills", st.first_kills, "good", `${st.first_deaths} First Deaths`) +
-      tile("Mehrfach-Kills", (multi[2] || 0) + (multi[3] || 0) + (multi[4] || 0) + (multi[5] || 0), "",
-        `2K ${multi[2] || 0} · 3K ${multi[3] || 0} · 4K ${multi[4] || 0} · Ace ${multi[5] || 0}`) +
-      tile("Schaden", st.damage_given.toLocaleString("de-DE"), "", `${st.damage_taken.toLocaleString("de-DE")} erhalten`) +
-      tile("Spike", st.plants + st.defuses, "", `${st.plants} gelegt · ${st.defuses} entschärft`);
-  }
-  const duelHTML = duels.map(d => {
-    const total = Math.max(1, d.kills + d.deaths);
-    return `<div class="duel"><img src="/agents/${esc(d.agent)}.png" alt="" loading="lazy">
-      <div class="n">${esc(d.name)}<span><span class="val good">${d.kills}</span> : <span class="val bad">${d.deaths}</span></span></div>
-      <div class="split-bar" role="img" aria-label="Du hast ${d.kills} mal gewonnen, ${d.deaths} mal verloren">
-        <i class="k" style="width:${100 * d.kills / total}%"></i><i class="d" style="width:${100 * d.deaths / total}%"></i></div></div>`;
+function scoreboardView() {
+  const keys = full.ffa ? ["k", "d", "a", "pm", "kd"] : ["rank", "acs", "k", "d", "a", "pm", "kd", "dd", "adr", "hs", "kast", "fk", "fd", "mk"];
+  return `${full.ffa ? "" : `<div class="card tl-card">${timelineHTML()}</div>`}
+    <div class="card flush fill" tabindex="0">${boardHTML(keys, "wide")}</div>`;
+}
+
+/* ---------- performance ---------- */
+function pickerHTML() {
+  const btn = p => `<button type="button" class="pick ${side(p)}" data-player="${esc(p.id)}" aria-pressed="${p.id === ui.player}" title="${esc(pname(p))} (${esc(p.agent_name || "")})">
+    <img src="/agents/${esc(p.agent)}.png" alt="${esc(pname(p))}"></button>`;
+  if (full.ffa) return `<div class="picker">${full.players.map(btn).join("")}</div>`;
+  return `<div class="picker"><span class="good">Your team</span>${full.players.filter(p => p.ally).map(btn).join("")}
+    <span class="vs">vs</span>${full.players.filter(p => !p.ally).map(btn).join("")}<span class="bad">Enemy team</span></div>`;
+}
+
+function sideBar(label, s) {
+  const total = Math.max(1, s.kills + s.assists + s.deaths);
+  return `<div class="sidebox"><div class="sidehead"><h3>${label}</h3>
+      <span>Kills <b>${s.kills}</b></span><span>Assists <b>${s.assists}</b></span><span>Deaths <b>${s.deaths}</b></span><span>K/D <b>${kd(s.kills, s.deaths)}</b></span></div>
+    <div class="tribar" role="img" aria-label="${s.kills} kills, ${s.assists} assists, ${s.deaths} deaths"><i class="k" style="width:${100 * s.kills / total}%"></i><i class="a" style="width:${100 * s.assists / total}%"></i><i class="d" style="width:${100 * s.deaths / total}%"></i></div></div>`;
+}
+
+function performanceView() {
+  const p = P(ui.player) || full.players.find(x => x.me) || full.players[0];
+  ui.player = p.id;
+  const stats = [["K / D / A", `${p.kills} / ${p.deaths} / ${p.assists}`], ["K/D", kd(p.kills, p.deaths)]];
+  if (!full.ffa) stats.push(["ADR", nf(p.adr, 1)], ["ACS", p.acs], ["HS%", p.hs + "%"], ["KAST", p.kast + "%"]);
+  const strip = full.rounds.map(r => {
+    const rp = r.players.find(x => x.id === p.id) || { kills: 0 };
+    const won = r.winner === p.team;
+    return `<button type="button" class="pr ${won ? "w" : "l"}" data-goround="${r.n - 1}" title="Round ${r.n}: ${rp.kills} ${rp.kills === 1 ? "kill" : "kills"}${rp.died ? ", died" : ", survived"}, round ${won ? "won" : "lost"}">
+      <span class="pr-n">${r.n}</span><span class="pr-k">${icons.skull.repeat(Math.min(rp.kills, 5))}</span><i></i><span class="pr-d">${rp.died ? icons.skull : ""}</span></button>`;
   }).join("");
-  return `<h2>Deine Leistung</h2><p class="lead">${esc(m.agent_name || "Dein Agent")} – deine Werte in diesem Match.</p>
-    <div class="tiles">${tiles}</div>
-    ${duels.length ? `<h2>Duelle</h2><p class="lead">Wie oft du jeden Gegner ausgeschaltet hast – und er dich.</p><div class="duels">${duelHTML}</div>` : ""}`;
+  const foes = Object.entries(p.versus || {}).map(([oid, v]) => ({ o: P(oid), v })).filter(x => x.o && (full.ffa || x.o.ally !== p.ally))
+    .sort((x, y) => y.v.kills - x.v.kills || x.v.deaths - y.v.deaths);
+  return `${pickerHTML()}
+    <div class="perf-head ${side(p)}">
+      <img class="portrait" src="/agents/full/${esc(p.agent)}.png" alt="" onerror="this.remove()">
+      <div class="perf-id"><div class="perf-name">${rankImg(p.tier)}<h2>${esc(pname(p))}${ptag(p) ? `<small>#${esc(ptag(p))}</small>` : ""}</h2><span class="muted">${p.name ? esc(p.agent_name || "") : "Name not known yet"}${p.level ? ` · Level ${p.level}` : ""}</span></div>
+        <dl class="perf-stats">${stats.map(([l, v]) => `<div><dt>${l}</dt><dd>${v}</dd></div>`).join("")}</dl></div>
+    </div>
+    ${full.rounds.length ? `<div class="pstrip" style="--n:${full.rounds.length}">${strip}</div>` : ""}
+    <div class="perf-grid fill" tabindex="0">
+      <div>
+        ${full.ffa ? "" : `<div class="sides">${sideBar("Attack", p.attack)}${sideBar("Defense", p.defense)}</div>`}
+        <div class="card flush"><table class="tbl vs-t"><thead><tr><th class="num">Kills</th><th class="num">Deaths</th>${full.ffa ? "" : `<th class="num">Dealt</th><th class="num">Received</th>`}<th>Opponent</th></tr></thead><tbody>
+          ${foes.map(({ o, v }) => `<tr><td class="num k">${v.kills || ""}</td><td class="num">${v.deaths || ""}</td>${full.ffa ? "" : `<td class="num">${nf(v.dealt)}</td><td class="num">${nf(v.received)}</td>`}
+            <td class="opp"><span class="muted">vs</span> ${whoHTML(o)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">No duels.</td></tr>`}</tbody></table></div>
+      </div>
+      <div class="card flush"><table class="tbl wp-t"><thead><tr><th>Weapon</th><th></th><th class="num">Kills</th></tr></thead><tbody>
+        ${(p.weapons || []).map(w => `<tr><td><b>${esc(w.name)}</b></td><td>${weaponImg(w.id)}</td><td class="num">${w.kills}</td></tr>`).join("") || `<tr><td colspan="3" class="muted">No kills.</td></tr>`}</tbody></table></div>
+    </div>`;
+}
+const weaponImg = wid => /^[0-9a-f-]{36}$/.test(wid) ? `<img class="weapon" src="/weapons/${wid}.png" alt="" loading="lazy" onerror="this.remove()">` : "";
+
+/* ---------- economy ---------- */
+const econOf = (rp, kind) => kind === "bank" ? rp.remaining : kind === "loadout" ? rp.loadout : rp.loadout + rp.remaining;
+function teamEcon(r, ally, kind) {
+  return r.players.reduce((n, rp) => n + ((P(rp.id)?.ally === ally) ? econOf(rp, kind) : 0), 0);
+}
+
+function econChart() {
+  const n = full.rounds.length, diff = full.rounds.map(r => teamEcon(r, true, ui.econ) - teamEcon(r, false, ui.econ));
+  const step = 5000, max = Math.max(step, Math.ceil(Math.max(...diff.map(Math.abs)) / step) * step);
+  const W = 1000, H = 240, x = i => (i + 0.5) * W / n, y = v => H / 2 - v / max * (H / 2 - 12);
+  const pts = diff.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const area = `${x(0).toFixed(1)},${H / 2} ${pts} ${x(n - 1).toFixed(1)},${H / 2}`;
+  const grid = [max, max / 2, 0, -max / 2, -max].map(v => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="${v ? "g" : "zero"}"/>`).join("");
+  return `<div class="econ-chart"><div class="econ-axis" aria-hidden="true">${[max, max / 2, 0, -max / 2, -max].map(v => `<span>${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v) / 1000}k</span>`).join("")}</div>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Economy difference per round, your team minus the enemy team">
+      <defs><clipPath id="up"><rect x="0" y="0" width="${W}" height="${H / 2}"/></clipPath><clipPath id="down"><rect x="0" y="${H / 2}" width="${W}" height="${H / 2}"/></clipPath></defs>
+      ${grid}
+      <polygon points="${area}" class="a-up" clip-path="url(#up)"/><polygon points="${area}" class="a-down" clip-path="url(#down)"/>
+      <polyline points="${pts}" class="l-up" clip-path="url(#up)"/><polyline points="${pts}" class="l-down" clip-path="url(#down)"/>
+    </svg>
+    <div class="econ-dots" aria-hidden="true">${diff.map((v, i) => `<i class="${v >= 0 ? "up" : "down"}" style="left:${(i + 0.5) * 100 / n}%;top:${y(v) * 100 / H}%" title="Round ${i + 1}: ${signed(v)}"></i>`).join("")}</div></div>`;
+}
+
+function economyView() {
+  const n = full.rounds.length, mine = myTeamId();
+  const avg = (ally, kind) => nf(full.rounds.reduce((s, r) => s + teamEcon(r, ally, kind), 0) / n);
+  const rows = p => {
+    let lo = 0, sp = 0, dmg = p.adr * n;
+    for (const r of full.rounds) { const rp = r.players.find(x => x.id === p.id); if (rp) { lo += rp.loadout; sp += rp.spent; } }
+    return `<tr class="${p.me ? "me" : ""} ${side(p)}"><td>${whoHTML(p)}</td><td class="num">${nf(lo / n)}</td><td class="num">${nf(sp / n)}</td><td class="num">${nf(sp)}</td>
+      <td class="num"><b>${sp ? nf(dmg / (sp / 1000)) : "–"}</b></td><td class="num">${nf(p.adr, 1)}</td><td class="num">${p.acs}</td></tr>`;
+  };
+  const head = label => `<tr><th>${label}</th><th class="num">Avg. loadout</th><th class="num">Avg. spent</th><th class="num">Total spent</th>
+    <th class="num" title="Damage dealt per 1,000 credits spent">Econ rating</th><th class="num">ADR</th><th class="num">ACS</th></tr>`;
+  const kinds = [["bank", "Bank"], ["loadout", "Loadout"], ["total", "Total"]];
+  return `<div class="econ-head"><h2>Economy</h2>
+      <span class="muted">Avg. bank <b class="good">${avg(true, "bank")}</b> / <b class="bad">${avg(false, "bank")}</b></span>
+      <span class="muted">Avg. loadout <b class="good">${avg(true, "loadout")}</b> / <b class="bad">${avg(false, "loadout")}</b></span>
+      <div class="seg" role="group" aria-label="Chart shows">${kinds.map(([k, t]) => `<button type="button" data-econ="${k}" aria-pressed="${k === ui.econ}">${t}</button>`).join("")}</div></div>
+    <div class="card econ-card">${econChart()}
+      <div class="econ-rounds" style="--n:${n}" aria-hidden="true">${full.rounds.map(r => `<span class="${r.winner === mine ? "w" : "l"}" title="Round ${r.n}: ${r.winner === mine ? "won" : "lost"}">${endIcon(r.end)}<small>${r.n}</small></span>`).join("")}</div>
+      <p class="muted small">Above the line your team has more ${ui.econ === "bank" ? "credits left after buying" : ui.econ === "loadout" ? "equipment value" : "equipment and credits"} than the enemy, below it less.</p></div>
+    <div class="card flush fill" tabindex="0"><table class="tbl sb wide">${full.teams.map(t => `<tbody class="${t.ally ? "ally" : "enemy"}">${head(`<span class="tname">${teamName(t.ally)}</span>`)}
+      ${full.players.filter(p => p.team === t.id).map(rows).join("")}</tbody>`).join("")}</table></div>`;
+}
+
+/* ---------- rounds ---------- */
+function mapPos(pos) { // game coordinates → fractions of the minimap
+  const m = full.map;
+  return [pos.y * m.x_mul + m.x_add, pos.x * m.y_mul + m.y_add];
+}
+function dot(p, pos, cls = "") {
+  if (!p || !pos) return "";
+  const [u, v] = mapPos(pos);
+  if (!(u >= 0 && u <= 1 && v >= 0 && v <= 1)) return "";
+  return `<img class="dot ${side(p)} ${cls}" src="/agents/${esc(p.agent)}.png" alt="" title="${esc(pname(p))}${cls ? " (killed)" : ""}" style="left:${(u * 100).toFixed(2)}%;top:${(v * 100).toFixed(2)}%">`;
+}
+
+function roundsView() {
+  const mine = myTeamId(), r = full.rounds[Math.min(ui.round, full.rounds.length - 1)];
+  const maxLo = Math.max(1, ...full.rounds.flatMap(x => [teamEcon(x, true, "loadout"), teamEcon(x, false, "loadout")]));
+  const picker = full.rounds.map((x, i) => `<button type="button" class="rp ${x.winner === mine ? "w" : "l"}" data-round="${i}" aria-pressed="${x === r}" title="Round ${x.n}: ${x.winner === mine ? "won" : "lost"}">
+      <span class="rp-n">${x.n}</span><span class="rp-bars"><i class="a" style="height:${100 * teamEcon(x, true, "loadout") / maxLo}%"></i><i class="e" style="height:${100 * teamEcon(x, false, "loadout") / maxLo}%"></i></span>${endIcon(x.end)}</button>`).join("");
+  const won = r.winner === mine;
+  const table = ally => `<tbody class="${ally ? "ally" : "enemy"}"><tr><th><span class="tname">${teamName(ally)}</span></th><th class="num">Score</th><th class="num">K</th><th class="num">D</th><th class="num">A</th><th class="num" title="Loadout value, below it the credits left">Econ</th></tr>
+    ${r.players.map(rp => ({ rp, p: P(rp.id) })).filter(x => x.p && x.p.ally === ally).sort((a, b) => b.rp.score - a.rp.score).map(({ rp, p }) => `<tr class="${p.me ? "me" : ""} ${side(p)}">
+      <td>${whoHTML(p)}</td><td class="num"><b>${rp.score}</b></td><td class="num">${rp.kills}</td><td class="num">${rp.died ? 1 : 0}</td><td class="num">${rp.assists}</td>
+      <td class="num econ" title="${esc(rp.weapon_name || "")}">${nf(rp.loadout)}<small>${nf(rp.remaining)}</small></td></tr>`).join("")}</tbody>`;
+  const k = ui.kill >= 0 ? r.kills[ui.kill] : null;
+  const log = r.kills.map((e, i) => { const a = P(e.killer), b = P(e.victim); if (!a || !b) return ""; return `<li><button type="button" class="ev ${side(a)}" data-kill="${i}" aria-pressed="${i === ui.kill}"
+      title="${esc(pname(a))} killed ${esc(pname(b))} with ${esc(e.weapon_name)}">
+      <img src="/agents/${esc(a.agent)}.png" alt="${esc(pname(a))}"><span class="ev-t">${clock(e.t)}</span>
+      <span class="ev-w">${weaponImg(e.weapon) || esc(e.weapon_name)}</span><span class="ev-d">${e.dist ? e.dist + " m" : ""}</span>
+      <img src="/agents/${esc(b.agent)}.png" alt="${esc(pname(b))}"></button></li>`; }).join("");
+  let dots = "";
+  if (full.map) {
+    if (k) dots = (k.locs || []).filter(l => l.id !== k.victim).map(l => dot(P(l.id), l)).join("") + dot(P(k.victim), k.at, "dead");
+    else dots = r.kills.map(e => dot(P(e.victim), e.at, "dead")).join("");
+  }
+  const seek = canSeek(r.n - 1);
+  return `<div class="rpick" id="rpick">${picker}</div>
+    <div class="rtitle"><h2>Round ${r.n}</h2><span class="rend ${won ? "good" : "bad"}">${endIcon(r.end)} ${won ? "Your team" : "Enemy team"} won by ${endName[r.end] || "?"}${r.site ? `, site ${esc(r.site)}` : ""}</span>
+      <span class="muted">${teamName(true)} ${r.attack === mine ? "attacking" : "defending"}</span>
+      ${seek ? `<button type="button" class="ibtn" data-watch="${r.n - 1}">${icons.play}<span class="txt">Watch this round</span></button>` : ""}</div>
+    <div class="rdetail">
+      <div class="card flush fill" tabindex="0"><table class="tbl sb rt">${table(true)}${table(false)}</table></div>
+      <div class="card flush evlog"><h3>Kill feed</h3><ol class="fill" tabindex="0">${log || `<li class="muted pad">Nobody died this round.</li>`}</ol></div>
+      <div class="card mapcard"><h3>${k ? `Positions at ${clock(k.t)}` : "Where players died"}
+          ${k ? `<button type="button" class="linkbtn" data-kill="-1">Show all deaths</button>` : `<span class="muted small">Select a kill to see everyone's position</span>`}</h3>
+        ${full.map ? `<div class="minimap"><img src="/maps/${esc(full.map.uuid)}.png" alt="${esc(full.map.name)} minimap">${dots}</div>` : `<p class="muted">There is no minimap for this map.</p>`}</div>
+    </div>`;
+}
+
+/* ---------- duels ---------- */
+function duelsView() {
+  const allies = full.players.filter(p => p.ally), foes = full.players.filter(p => !p.ally);
+  const pairs = allies.flatMap(a => foes.map(e => ({ a, e, k: a.versus?.[e.id]?.kills || 0, d: a.versus?.[e.id]?.deaths || 0 })));
+  const rivalry = [...pairs].sort((x, y) => (y.k + y.d) - (x.k + x.d) || Math.abs(x.k - x.d) - Math.abs(y.k - y.d))[0];
+  const mmA = [...pairs].sort((x, y) => (y.k - y.d) - (x.k - x.d))[0], mmB = [...pairs].sort((x, y) => (y.d - y.k) - (x.d - x.k))[0];
+  // The higher number of a pair stands out: green when it is ours, red when it is theirs.
+  const cell = (n, o, theirs) => `<b class="dc ${n > o ? (theirs ? "lo" : "hi") : n < o ? "dim" : "eq"}">${n}</b>`;
+  const card = (title, sub, x) => !x ? "" : `<div class="dcard"><div class="dside ally"><img src="/agents/${esc(x.a.agent)}.png" alt=""><span>${esc(pname(x.a))}</span>${cell(x.k, x.d)}</div>
+      <div class="dmid"><b>${title}</b><span>${sub}</span></div>
+      <div class="dside enemy"><img src="/agents/${esc(x.e.agent)}.png" alt=""><span>${esc(pname(x.e))}</span>${cell(x.d, x.k, true)}</div></div>`;
+  return `<div class="dcards">${card("Top rivalry", "most duels", rivalry)}${card("Your best matchup", "biggest lead", mmA)}${card("Their best matchup", "biggest lead", mmB)}</div>
+    <div class="card flush fill" tabindex="0"><table class="tbl matrix"><thead><tr><th><span class="good">Your team</span> <span class="muted">vs</span> <span class="bad">Enemy team</span></th>
+      ${foes.map(e => `<th class="enemy">${whoHTML(e)}</th>`).join("")}</tr></thead><tbody>
+      ${allies.map(a => `<tr class="${a.me ? "me" : ""}"><th class="ally">${whoHTML(a)}</th>${foes.map(e => { const v = a.versus?.[e.id] || { kills: 0, deaths: 0 };
+        return `<td title="${esc(pname(a))} killed ${esc(pname(e))} ${v.kills} times and died to them ${v.deaths} times">${cell(v.kills, v.deaths)}${cell(v.deaths, v.kills, true)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
+    <p class="muted small">In each pair the left number is your team's kills, the right one the enemy's.</p>`;
+}
+
+/* ---------- match data ---------- */
+function renderMatch() {
+  const ok = availableViews();
+  $("#board").innerHTML = `<div class="card flush">${boardHTML(full.ffa ? ["kda", "kd"] : ["rank", "acs", "kda", "pm", "adr", "hs"], "compact")}</div>`;
+  const put = (k, fn) => { if (ok.includes(k)) $("#v-" + k).innerHTML = fn(); };
+  put("scoreboard", scoreboardView); put("performance", performanceView);
+  put("economy", economyView); put("rounds", roundsView); put("duels", duelsView);
+  const t = full.teams.find(x => x.ally);
+  $("#avg").textContent = t?.avg_tier ? ` · avg. rank ${rankName(t.avg_tier)}` : "";
+  setView();
 }
 
 async function loadMatch(v) {
   const r = await fetch(`/api/vods/${encodeURIComponent(v.id)}/match`).catch(() => null);
   if (!r || !r.ok) return;
   match = await r.json();
-  const m = match.summary, rounds = match.rounds || [];
-  $("#board").innerHTML = boardHTML(m, match.players);
-  const rs = $("#runden"), ls = $("#leistung");
-  if (rounds.length) {
-    rs.innerHTML = roundsScreen(rounds, m.queue); rs.hidden = false;
-    $("#rgrid").onclick = e => {
-      const c = e.target.closest(".rcard");
-      if (!c || c.disabled) return;
-      $("#top").scrollIntoView({ behavior: reduced ? "auto" : "smooth" });
-      seekRound(Number(c.dataset.i));
-    };
-  }
-  ls.innerHTML = performanceScreen(m, match.stats || {}, match.duels || [], rounds); ls.hidden = false;
-  const more = $("#more");
-  more.hidden = false;
-  more.href = rounds.length ? "#runden" : "#leistung";
-  more.firstChild.textContent = rounds.length ? "Runden und Details" : "Details";
+  full = match.full;
+  if (!full) return;
+  renderMatch();
 }
+
+$("#main").addEventListener("click", e => {
+  const t = sel => e.target.closest(sel);
+  let b;
+  if ((b = t("[data-player]"))) { ui.player = b.dataset.player; $("#v-performance").innerHTML = performanceView(); $(`[data-player="${CSS.escape(ui.player)}"]`)?.focus(); }
+  else if ((b = t("[data-goround]"))) { ui.round = Number(b.dataset.goround); ui.kill = -1; $("#v-rounds").innerHTML = roundsView(); location.hash = "#rounds"; }
+  else if ((b = t("[data-econ]"))) { ui.econ = b.dataset.econ; $("#v-economy").innerHTML = economyView(); $(`[data-econ="${ui.econ}"]`)?.focus(); }
+  else if ((b = t("[data-round]"))) { ui.round = Number(b.dataset.round); ui.kill = -1; const x = $("#rpick").scrollLeft; $("#v-rounds").innerHTML = roundsView(); $("#rpick").scrollLeft = x; $(`[data-round="${ui.round}"]`)?.focus(); }
+  else if ((b = t("[data-kill]"))) { const k = Number(b.dataset.kill); ui.kill = k === ui.kill ? -1 : k; const x = $("#rpick").scrollLeft; $("#v-rounds").innerHTML = roundsView(); $("#rpick").scrollLeft = x; $(`.ev[data-kill="${ui.kill}"]`)?.focus(); }
+  else if ((b = t("[data-watch]"))) { location.hash = "#overview"; seekRound(Number(b.dataset.watch)); }
+});
 
 async function main() {
   vod = await fetchVod();
-  if (!vod) { $("#main").innerHTML = `<h1>Nicht gefunden</h1><p>Diese Aufnahme gibt es nicht mehr. <a href="/">Zurück zur Liste</a></p>`; return; }
+  if (!vod) { $("#main").innerHTML = `<h1>Not found</h1><p>This recording no longer exists. <a href="/">Back to the list</a></p>`; return; }
   render(vod);
   mode = vod.status;
   // Poll while live / finalizing: update rounds + score, re-render when status changes.
@@ -318,6 +493,7 @@ async function main() {
     }
   }, 5000);
 }
+fetch("/api/ranks").then(r => r.json()).then(r => { ranks = r; if (full) renderMatch(); }).catch(() => {});
 main();
 </script>
 </body>

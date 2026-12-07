@@ -396,6 +396,9 @@ func TestFullMatchDeathmatch(t *testing.T) {
 	if !f.FFA || len(f.Rounds) != 0 || len(f.Teams) != 0 || f.Players[0].Kills != 40 || f.Players[0].ACS != 0 {
 		t.Fatalf("deathmatch %+v", f)
 	}
+	if b, _ := json.Marshal(f); !strings.Contains(string(b), `"rounds":[]`) || !strings.Contains(string(b), `"teams":[]`) {
+		t.Fatalf("the page needs empty lists, not null: %.120s", b)
+	}
 }
 
 func TestWeaponKey(t *testing.T) {

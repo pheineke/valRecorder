@@ -220,7 +220,7 @@ func fullMatch(raw json.RawMessage, puuid string) (FullMatch, error) {
 	if queue == "" {
 		queue = m.MatchInfo.QueueID2
 	}
-	f := FullMatch{MapID: m.MatchInfo.MapID, FFA: len(m.Teams) > 2}
+	f := FullMatch{MapID: m.MatchInfo.MapID, FFA: len(m.Teams) > 2, Teams: []FullTeam{}, Players: []FullPlayer{}, Rounds: []FullRound{}}
 	team := map[string]string{}
 	myTeam := ""
 	for _, p := range m.Players {
@@ -246,7 +246,7 @@ func fullMatch(raw json.RawMessage, puuid string) (FullMatch, error) {
 		}
 		fp := &FullPlayer{ID: p.Subject, Name: name, Team: p.TeamID, Ally: !f.FFA && p.TeamID == myTeam,
 			Me: strings.EqualFold(p.Subject, puuid), Agent: strings.ToLower(p.CharacterID), Tier: p.Tier, Level: p.Level,
-			Kills: p.Stats.Kills, Deaths: p.Stats.Deaths, Assists: p.Stats.Assists, Versus: map[string]*Versus{}}
+			Kills: p.Stats.Kills, Deaths: p.Stats.Deaths, Assists: p.Stats.Assists, Versus: map[string]*Versus{}, Weapons: []WeaponStat{}}
 		if !f.FFA && p.Stats.RoundsPlayed > 0 {
 			fp.ACS = (p.Stats.Score + p.Stats.RoundsPlayed/2) / p.Stats.RoundsPlayed
 		}
@@ -292,7 +292,7 @@ func fullMatch(raw json.RawMessage, puuid string) (FullMatch, error) {
 		if f.FFA {
 			continue // deathmatch: one pseudo round, no round stats
 		}
-		fr := FullRound{N: i + 1, Winner: r.WinningTeam, End: r.RoundResult, Site: r.PlantSite, Attack: "Blue"}
+		fr := FullRound{N: i + 1, Winner: r.WinningTeam, End: r.RoundResult, Site: r.PlantSite, Attack: "Blue", Players: []RoundPlayer{}, Kills: []RoundKill{}}
 		if attacking("Red", i, half) {
 			fr.Attack = "Red"
 		}
