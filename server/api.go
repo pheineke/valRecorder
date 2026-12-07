@@ -5,6 +5,7 @@ package main
 //   PUT  /api/settings                        <- Settings
 //   POST /api/sessions                        <- {"started_at","map","mode"} -> {"id"}
 //   PUT  /api/sessions/{id}/segments/{n}      <- raw .ts bytes, header X-Duration: seconds
+//   POST /api/sessions/{id}/stream            <- live MPEG-TS (chunked), "stream" transport
 //   POST /api/sessions/{id}/events            <- Event
 //   POST /api/sessions/{id}/finish            <- {"ally","enemy"}
 //   GET  /api/vods                            -> []Meta (newest first)
@@ -35,12 +36,23 @@ type Settings struct {
 	Height      int `json:"height"`
 	FPS         int `json:"fps"`
 	BitrateKbps int `json:"bitrate_kbps"`
+	// Transport: "segments" (client buffers 10 s pieces on disk and uploads
+	// them, survives network drops) or "stream" (live HTTP stream, no disk).
+	Transport string `json:"transport"`
 }
 
-var DefaultSettings = Settings{Width: 1920, Height: 1080, FPS: 60, BitrateKbps: 8000}
+var DefaultSettings = Settings{Width: 1920, Height: 1080, FPS: 60, BitrateKbps: 8000, Transport: "segments"}
+
+// normalize fills defaults for fields older settings files and clients lack.
+func (s Settings) normalize() Settings {
+	if s.Transport == "" {
+		s.Transport = "segments"
+	}
+	return s
+}
 
 func (s Settings) Valid() bool {
-	return s.Width >= 640 && s.Width <= 7680 && s.Height >= 360 && s.Height <= 4320 &&
+	return (s.Transport == "segments" || s.Transport == "stream") && s.Width >= 640 && s.Width <= 7680 && s.Height >= 360 && s.Height <= 4320 &&
 		s.FPS >= 24 && s.FPS <= 240 && s.BitrateKbps >= 1000 && s.BitrateKbps <= 100000
 }
 
@@ -56,8 +68,8 @@ func NewServer(st *Store) (*Server, error) {
 	srv := &Server{store: st, settings: DefaultSettings}
 	if b, err := os.ReadFile(srv.settingsPath()); err == nil {
 		var s Settings
-		if json.Unmarshal(b, &s) == nil && s.Valid() {
-			srv.settings = s
+		if json.Unmarshal(b, &s) == nil && s.normalize().Valid() {
+			srv.settings = s.normalize()
 		}
 	}
 	srv.finalize = func(id string) {
@@ -106,14 +118,16 @@ func (srv *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("PUT /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		var s Settings
-		if err := json.NewDecoder(r.Body).Decode(&s); err != nil || !s.Valid() {
+		err := json.NewDecoder(r.Body).Decode(&s)
+		s = s.normalize()
+		if err != nil || !s.Valid() {
 			http.Error(w, "ungültige Einstellungen", http.StatusBadRequest)
 			return
 		}
 		srv.mu.Lock()
 		srv.settings = s
 		b, _ := json.Marshal(s)
-		err := os.WriteFile(srv.settingsPath(), b, 0o644)
+		err = os.WriteFile(srv.settingsPath(), b, 0o644)
 		srv.mu.Unlock()
 		if err != nil {
 			http.Error(w, err.Error(), 500)
@@ -148,6 +162,13 @@ func (srv *Server) Handler() http.Handler {
 		}
 		dur, _ := strconv.ParseFloat(r.Header.Get("X-Duration"), 64)
 		if err := srv.store.PutSegment(r.PathValue("id"), n, dur, r.Body); err != nil {
+			httpErr(w, err)
+			return
+		}
+		writeJSON(w, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("POST /api/sessions/{id}/stream", func(w http.ResponseWriter, r *http.Request) {
+		if err := srv.handleStream(r.Context(), r.PathValue("id"), r.Body); err != nil {
 			httpErr(w, err)
 			return
 		}

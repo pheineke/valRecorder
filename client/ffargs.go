@@ -20,6 +20,8 @@ type RecOpts struct {
 	// AudioOffsetMs shifts both audio tracks (negative = earlier) to correct
 	// a measured A/V offset on the user's PC. Configured in config.json.
 	AudioOffsetMs int
+	// Stream: write MPEG-TS to stdout ("stream" transport) instead of HLS files.
+	Stream bool
 }
 
 // hwEncoder: encoder accepts D3D11 frames straight from the capture filter.
@@ -83,8 +85,11 @@ func buildArgs(o RecOpts) []string {
 	a = append(a, "-filter_complex", videoFilter(o), "-map", "[v]", "-map", "0:a", "-map", "1:a")
 	a = append(a, encoderArgs(o)...)
 	a = append(a, "-c:a", "aac", "-b:a", "160k",
-		"-metadata:s:a:0", "title=Valorant", "-metadata:s:a:1", "title=Mikrofon",
-		"-f", "hls", "-hls_time", "10", "-hls_list_size", "0", "-hls_segment_type", "mpegts",
+		"-metadata:s:a:0", "title=Valorant", "-metadata:s:a:1", "title=Mikrofon")
+	if o.Stream {
+		return append(a, "-f", "mpegts", "pipe:1")
+	}
+	a = append(a, "-f", "hls", "-hls_time", "10", "-hls_list_size", "0", "-hls_segment_type", "mpegts",
 		"-hls_segment_filename", o.OutDir+"/seg_%05d.ts", o.OutDir+"/index.m3u8")
 	return a
 }

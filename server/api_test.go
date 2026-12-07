@@ -50,7 +50,7 @@ func TestSettingsDefaultsAndUpdate(t *testing.T) {
 	if c := doJSON(t, "GET", ts.URL+"/api/settings", nil, &s); c != 200 {
 		t.Fatal(c)
 	}
-	if s != (Settings{Width: 1920, Height: 1080, FPS: 60, BitrateKbps: 8000}) {
+	if s != (Settings{Width: 1920, Height: 1080, FPS: 60, BitrateKbps: 8000, Transport: "segments"}) {
 		t.Fatalf("defaults %+v", s)
 	}
 	if c := doJSON(t, "PUT", ts.URL+"/api/settings", Settings{Width: 2560, Height: 1440, FPS: 60, BitrateKbps: 16000}, nil); c != 200 {

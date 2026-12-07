@@ -76,7 +76,12 @@ type Uploader struct {
 	// (server unreachable at match start must not stop the recording).
 	Create func() (string, error)
 
+	// Stream, if set, is sent live ("stream" transport) instead of uploading
+	// segment files from Dir.
+	Stream *streamBuf
+
 	noScore bool
+	evMu    sync.Mutex // one event sender at a time (stream mode sends live)
 
 	mu          sync.Mutex
 	ally, enemy int
@@ -105,6 +110,13 @@ func (u *Uploader) prepare() error {
 		u.ID = id
 		_ = SaveSessionInfo(u.Dir, SessionInfo{ID: id})
 	}
+	return u.flushEvents(u.ID)
+}
+
+// flushEvents sends queued events to session id, in order.
+func (u *Uploader) flushEvents(id string) error {
+	u.evMu.Lock()
+	defer u.evMu.Unlock()
 	for {
 		u.mu.Lock()
 		if len(u.events) == 0 {
@@ -113,12 +125,12 @@ func (u *Uploader) prepare() error {
 		}
 		ev := u.events[0]
 		u.mu.Unlock()
-		if err := u.API.Event(u.ID, ev); err != nil {
+		if err := u.API.Event(id, ev); err != nil {
 			var he *HTTPError
 			if !errors.As(err, &he) || he.Code >= 500 {
 				return err
 			}
-			log.Printf("event %s rejected: %v", u.ID, err)
+			log.Printf("event %s rejected: %v", id, err)
 		}
 		u.mu.Lock()
 		u.events = u.events[1:]
@@ -214,10 +226,16 @@ func (u *Uploader) Run(ctx context.Context, done <-chan struct{}) error {
 		}
 		err := u.prepare()
 		if err == nil {
-			err = u.syncOnce()
+			if u.Stream != nil {
+				err = u.streamOnce(ctx)
+			} else {
+				err = u.syncOnce()
+			}
 		}
 		if err == nil && finished {
-			break
+			if err = u.prepare(); err == nil { // events queued during the last transfer
+				break
+			}
 		}
 		if err != nil {
 			log.Printf("upload %s: %v (retrying)", u.ID, err)

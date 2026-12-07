@@ -9,7 +9,7 @@
 </head>
 <body>
 <main>
-  <h1>Aufnahmequalität</h1>
+  <h1>Aufnahme</h1>
   <p class="muted">Gilt ab dem nächsten Match. Das Programm auf dem PC holt sich diese Werte vor jeder Aufnahme.</p>
   <form class="settings" id="f">
     <label class="field"><span>Auflösung</span>
@@ -24,13 +24,25 @@
     <label class="field"><span>Bitrate in kbit/s</span>
       <input type="number" id="br" min="1000" max="100000" step="500" required></label>
     <p class="note" id="estimate"></p>
+    <label class="field"><span>Übertragung zum Pi</span>
+      <select id="tr">
+        <option value="segments">Zwischenspeichern: 10-Sekunden-Stücke auf der PC-Festplatte, dann hochladen</option>
+        <option value="stream">Direkt streamen: ohne Festplatte, live zum Pi</option>
+      </select></label>
+    <p class="note" id="trnote"></p>
     <div><button class="btn primary" type="submit">Einstellungen speichern</button> <span id="msg" role="status"></span></div>
   </form>
 </main>
 <script src="/app.js"></script>
 <script>
 header("/settings");
-const res = $("#res"), fps = $("#fps"), br = $("#br");
+const res = $("#res"), fps = $("#fps"), br = $("#br"), tr = $("#tr");
+function trNote() {
+  $("#trnote").textContent = tr.value === "stream"
+    ? "Kein Schreiben auf die PC-Festplatte. Fällt das Netzwerk aus, fehlt dieser Teil im Video (bis etwa 1 Minute wird im Arbeitsspeicher überbrückt)."
+    : "Übersteht auch längere Netzwerkausfälle: Die Stücke werden nachgeladen, sobald der Pi wieder erreichbar ist.";
+}
+tr.onchange = trNote;
 function estimate() {
   const gbPerHour = Number(br.value) * 1000 * 3600 / 8 / (1 << 30);
   $("#estimate").textContent = `Ungefähr ${gbPerHour.toFixed(1).replace(".", ",")} GB pro Stunde Aufnahme.`;
@@ -38,14 +50,14 @@ function estimate() {
 fetch("/api/settings").then(r => r.json()).then(s => {
   const v = `${s.width}x${s.height}`;
   if (![...res.options].some(o => o.value === v)) res.add(new Option(`${s.width} × ${s.height}`, v));
-  res.value = v; fps.value = String(s.fps); br.value = s.bitrate_kbps; estimate();
+  res.value = v; fps.value = String(s.fps); br.value = s.bitrate_kbps; tr.value = s.transport || "segments"; estimate(); trNote();
 });
 br.oninput = estimate;
 $("#f").onsubmit = async e => {
   e.preventDefault();
   const [w, h] = res.value.split("x").map(Number);
   const r = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ width: w, height: h, fps: Number(fps.value), bitrate_kbps: Number(br.value) }) });
+    body: JSON.stringify({ width: w, height: h, fps: Number(fps.value), bitrate_kbps: Number(br.value), transport: tr.value }) });
   const msg = $("#msg");
   msg.className = r.ok ? "ok" : "bad";
   msg.textContent = r.ok ? "Gespeichert." : "Nicht gespeichert: " + await r.text();

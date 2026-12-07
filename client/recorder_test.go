@@ -61,8 +61,12 @@ func TestRecorderPipelineProducesHLSWithTwoAudioTracks(t *testing.T) {
 		t.Fatal(err)
 	}
 	var probe struct {
-		Format  struct{ NbStreams int `json:"nb_streams"` } `json:"format"`
-		Streams []struct{ CodecType string `json:"codec_type"` } `json:"streams"`
+		Format struct {
+			NbStreams int `json:"nb_streams"`
+		} `json:"format"`
+		Streams []struct {
+			CodecType string `json:"codec_type"`
+		} `json:"streams"`
 	}
 	_ = json.Unmarshal(out, &probe)
 	if probe.Format.NbStreams != 3 || len(probe.Streams) < 3 || probe.Streams[0].CodecType != "video" ||

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -29,6 +30,8 @@ type Recorder struct {
 	wg     sync.WaitGroup
 	once   sync.Once
 	tail   *tailBuffer
+	// Stream holds ffmpeg's live output in stream mode (nil otherwise).
+	Stream *streamBuf
 }
 
 // Output returns the last lines ffmpeg printed (for error messages).
@@ -56,16 +59,37 @@ func StartRecorder(ffmpeg string, o RecOpts, game, mic AudioSource, logw io.Writ
 	cmd := exec.Command(ffmpeg, buildArgs(o)...)
 	prepareCmd(cmd)
 	tail := &tailBuffer{}
-	cmd.Stdout = io.MultiWriter(logw, tail)
-	cmd.Stderr = cmd.Stdout
+	cmd.Stderr = io.MultiWriter(logw, tail)
+	// Own pipe instead of StdoutPipe: cmd.Wait closes StdoutPipe as soon as
+	// ffmpeg exits, which could cut off the end of the stream.
+	var out, outW *os.File
+	if o.Stream {
+		if out, outW, err = os.Pipe(); err != nil {
+			return nil, err
+		}
+		cmd.Stdout = outW
+	} else {
+		cmd.Stdout = cmd.Stderr
+	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
 	}
-	if err := cmd.Start(); err != nil {
+	err = cmd.Start()
+	if outW != nil {
+		outW.Close() // ffmpeg holds its own copy
+	}
+	if err != nil {
+		if out != nil {
+			out.Close()
+		}
 		return nil, err
 	}
 	r := &Recorder{Start: time.Now(), Exited: make(chan struct{}), cmd: cmd, stdin: stdin, tail: tail}
+	if out != nil {
+		r.Stream = newStreamBuf(streamBufBytes)
+		go func() { r.Stream.fill(out); out.Close() }()
+	}
 	go func() { _ = cmd.Wait(); close(r.Exited) }()
 
 	ctx, cancel := context.WithCancel(context.Background())

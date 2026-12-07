@@ -90,7 +90,7 @@ func NewStore(root string) (*Store, error) {
 	return s, nil
 }
 
-func (s *Store) Root() string        { return s.root }
+func (s *Store) Root() string         { return s.root }
 func (s *Store) Dir(id string) string { return filepath.Join(s.root, "vods", id) }
 
 func (s *Store) CreateSession(start time.Time, mapName, mode string) (Meta, error) {

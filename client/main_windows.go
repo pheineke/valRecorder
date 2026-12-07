@@ -380,7 +380,8 @@ func (a *App) startSession(act Action, pid uint32) {
 		return a.api.CreateSession(start, s.mapName, s.mode)
 	}}
 	opts := RecOpts{Encoder: a.enc, Capture: "gfx", Width: settings.Width, Height: settings.Height,
-		FPS: settings.FPS, BitrateKbps: settings.BitrateKbps, OutDir: filepath.ToSlash(dir), AudioOffsetMs: a.cfg.AudioOffsetMs}
+		FPS: settings.FPS, BitrateKbps: settings.BitrateKbps, OutDir: filepath.ToSlash(dir), AudioOffsetMs: a.cfg.AudioOffsetMs,
+		Stream: settings.Transport == "stream"}
 	game := func(ctx context.Context, w io.Writer) {
 		runCapture(ctx, "Spielton", func() (*audioStream, error) { return openProcessLoopback(pid) }, w, logf)
 	}
@@ -396,6 +397,7 @@ func (a *App) startSession(act Action, pid uint32) {
 	a.cur = s
 	a.mu.Unlock()
 	if rec != nil {
+		s.up.Stream = rec.Stream // nil unless "stream" transport
 		a.startUpload(s.up, s.done)
 	}
 }
@@ -412,7 +414,7 @@ func (a *App) startWithFallback(o RecOpts, game, mic AudioSource) (*Recorder, er
 			case <-rec.Exited: // died right away (e.g. window not found)
 				err = fmt.Errorf("ffmpeg (%s) beendet sich sofort: %s", capture, rec.Output())
 			case <-time.After(5 * time.Second):
-				logf("recording with %s capture, encoder %s", capture, o.Encoder)
+				logf("recording with %s capture, encoder %s, transport %s", capture, o.Encoder, map[bool]string{false: "segments", true: "stream"}[o.Stream])
 				return rec, nil
 			}
 			_ = rec.Stop(time.Second)

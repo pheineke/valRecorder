@@ -28,6 +28,11 @@ oder auf dem PC `%LOCALAPPDATA%\ValRecorder\config.json` bearbeiten.
 Ton und Bild versetzt? In `%LOCALAPPDATA%\ValRecorder\config.json` z.B. `"audio_offset_ms": -300`
 eintragen (negativ = Ton früher), Programm über das Tray-Menü beenden und neu starten.
 
+Übertragung (Einstellungsseite): „Zwischenspeichern“ (Standard) schreibt 10-s-Stücke auf die
+PC-Platte und lädt sie hoch – übersteht lange Netzwerkausfälle. „Direkt streamen“ schickt die
+Aufnahme live per HTTP (`POST /api/sessions/{id}/stream`, MPEG-TS) ohne Festplatte; der Pi
+zerlegt sie selbst. Netzwerkausfälle bis ~1 min werden im RAM überbrückt, längere fehlen im Video.
+
 Ruckler im Spiel? `"capture": "dda"` erzwingt Monitor-Aufnahme statt Fensteraufnahme
 (`"gfx"` = nur Fenster, leer = Fenster mit Monitor als Fallback). ffmpeg läuft mit
 niedriger Priorität.

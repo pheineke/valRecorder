@@ -10,10 +10,11 @@ import (
 )
 
 type Settings struct {
-	Width       int `json:"width"`
-	Height      int `json:"height"`
-	FPS         int `json:"fps"`
-	BitrateKbps int `json:"bitrate_kbps"`
+	Width       int    `json:"width"`
+	Height      int    `json:"height"`
+	FPS         int    `json:"fps"`
+	BitrateKbps int    `json:"bitrate_kbps"`
+	Transport   string `json:"transport"` // "segments" (default) | "stream"
 }
 
 var defaultSettings = Settings{Width: 1920, Height: 1080, FPS: 60, BitrateKbps: 8000}
