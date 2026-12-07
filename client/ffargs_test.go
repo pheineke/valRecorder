@@ -54,3 +54,13 @@ func TestBuildArgsNoInputThreadQueueSize(t *testing.T) {
 		}
 	}
 }
+
+// config.json "capture" lets the user force one method to compare stutter.
+func TestCaptureOrder(t *testing.T) {
+	cases := map[string][]string{"": {"gfx", "dda"}, "auto": {"gfx", "dda"}, "gfx": {"gfx"}, "dda": {"dda"}, "DDA": {"dda"}, "bogus": {"gfx", "dda"}}
+	for in, want := range cases {
+		if got := captureOrder(in); strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("captureOrder(%q) = %v, want %v", in, got, want)
+		}
+	}
+}

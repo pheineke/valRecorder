@@ -30,12 +30,18 @@ type config struct {
 	Server string `json:"server"`
 	// AudioOffsetMs corrects a measured A/V offset: negative moves sound earlier.
 	AudioOffsetMs int `json:"audio_offset_ms"`
+	// Capture forces "gfx" (window) or "dda" (whole monitor); empty = gfx, then dda.
+	Capture string `json:"capture,omitempty"`
 }
 
 func logf(format string, args ...any) { log.Printf(format, args...) }
 
 func init() {
-	prepareCmd = func(c *exec.Cmd) { hidden(c) }
+	prepareCmd = func(c *exec.Cmd) {
+		hidden(c)
+		// The game must win every CPU fight against the recorder.
+		c.SysProcAttr.CreationFlags |= 0x00004000 // BELOW_NORMAL_PRIORITY_CLASS
+	}
 }
 
 func setupLogging() {
@@ -397,7 +403,7 @@ func (a *App) startSession(act Action, pid uint32) {
 // startWithFallback tries window capture first, then desktop duplication.
 func (a *App) startWithFallback(o RecOpts, game, mic AudioSource) (*Recorder, error) {
 	var lastErr error
-	for _, capture := range []string{"gfx", "dda"} {
+	for _, capture := range captureOrder(a.cfg.Capture) {
 		o.Capture = capture
 		fmt.Fprintf(a.ffLog, "\n=== %s capture=%s encoder=%s %dx%d@%d %dk\n", time.Now().Format(time.RFC3339), capture, o.Encoder, o.Width, o.Height, o.FPS, o.BitrateKbps)
 		rec, err := StartRecorder(a.ffmpeg, o, game, mic, a.ffLog)

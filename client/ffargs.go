@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 // RecOpts configures one ffmpeg recording run.
@@ -84,4 +85,16 @@ func buildArgs(o RecOpts) []string {
 		"-f", "hls", "-hls_time", "10", "-hls_list_size", "0", "-hls_segment_type", "mpegts",
 		"-hls_segment_filename", o.OutDir+"/seg_%05d.ts", o.OutDir+"/index.m3u8")
 	return a
+}
+
+// captureOrder returns the capture methods to try, from config.json "capture":
+// "gfx" or "dda" forces one method, anything else tries gfx then dda.
+func captureOrder(pref string) []string {
+	switch strings.ToLower(pref) {
+	case "gfx":
+		return []string{"gfx"}
+	case "dda":
+		return []string{"dda"}
+	}
+	return []string{"gfx", "dda"}
 }

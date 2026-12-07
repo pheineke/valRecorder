@@ -28,6 +28,10 @@ oder auf dem PC `%LOCALAPPDATA%\ValRecorder\config.json` bearbeiten.
 Ton und Bild versetzt? In `%LOCALAPPDATA%\ValRecorder\config.json` z.B. `"audio_offset_ms": -300`
 eintragen (negativ = Ton früher), Programm über das Tray-Menü beenden und neu starten.
 
+Ruckler im Spiel? `"capture": "dda"` erzwingt Monitor-Aufnahme statt Fensteraufnahme
+(`"gfx"` = nur Fenster, leer = Fenster mit Monitor als Fallback). ffmpeg läuft mit
+niedriger Priorität.
+
 Windows-Client: Log unter `%LOCALAPPDATA%\ValRecorder\valrecorder.log` und `ffmpeg.log`.
 
 ## Entwicklung
