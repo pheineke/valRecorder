@@ -32,6 +32,9 @@ func (srv *Server) Cleanup() {
 // Maintain finalizes stale sessions, resumes interrupted finalizations and
 // runs the disk cleanup. Call once at startup, then periodically.
 func (srv *Server) Maintain(startup bool) {
+	if startup {
+		srv.rebuildMatches()
+	}
 	for _, m := range srv.store.List() {
 		if startup && m.Status == StatusRecording {
 			// Server downtime is not client inactivity: give the client time to resume.

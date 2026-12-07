@@ -49,7 +49,8 @@ function render(v) {
   document.title = `ValRecorder – ${title(v)} ${fmtTime(d)}`;
   $("#main").innerHTML = `
     <div class="head">
-      <div><p class="muted" style="margin:0">${esc(date)}, ${fmtTime(d)} Uhr${v.mode ? ", " + esc(v.mode) : ""}</p>
+      ${v.match ? agentImg(v, "head-agent") : ""}
+      <div><p class="muted" style="margin:0">${esc(date)}, ${fmtTime(d)} Uhr${modeName(v) ? ", " + esc(modeName(v)) : ""}</p>
       <h1>${esc(title(v))} ${statusBadge(v)}</h1></div>
       ${scoreHTML(v)}
     </div>
@@ -67,7 +68,9 @@ function render(v) {
       ${v.has_mic ? `<a class="btn" href="${base}nomic.mp4?dl=1" download>Ohne Mikro <small>fertig für YouTube</small></a>
       <a class="btn" href="${base}mic.m4a?dl=1" download>Nur Mikro</a>` : ""}
     </div>` : ""}
+    <section id="matchWrap"></section>
     <div class="actions"><button class="btn danger" id="del">Aufnahme löschen</button></div>`;
+  if (v.match) loadMatch(v);
 
   $("#del").onclick = async () => {
     if (!confirm("Diese Aufnahme endgültig löschen?")) return;
@@ -132,6 +135,40 @@ function setupMic(src) {
   setInterval(() => { if (!video.paused) sync(); }, 1000);
 }
 
+function stat(label, value, cls = "") {
+  return `<div class="stat"><span class="lbl">${label}</span><span class="val ${cls}">${value}</span></div>`;
+}
+async function loadMatch(v) {
+  const r = await fetch(`/api/vods/${encodeURIComponent(v.id)}/match`).catch(() => null);
+  if (!r || !r.ok) return;
+  const { summary: m, players } = await r.json();
+  const ffa = !!m.placement;
+  const row = (p, i) => `<tr class="${p.me ? "me" : ""} ${ffa ? "" : p.ally ? "ally" : "enemy"}">
+      ${ffa ? `<td class="rank">${i + 1}.</td>` : ""}
+      <td><div class="who"><img src="/agents/${esc(p.agent)}.png" alt="" loading="lazy"><span>${esc(p.name)}<small>${esc(p.agent_name || "")}</small></span></div></td>
+      <td class="num">${p.kills} / ${p.deaths} / ${p.assists}</td>
+      ${ffa ? "" : `<td class="num">${p.acs}</td>`}
+      <td class="num">${p.hs}</td></tr>`;
+  const head = `<tr>${ffa ? "<th>#</th>" : ""}<th>Spieler</th><th class="num">K / D / A</th>${ffa ? "" : `<th class="num">ACS</th>`}<th class="num">HS%</th></tr>`;
+  let table;
+  if (ffa) table = `<table class="board"><thead>${head}</thead><tbody>${players.map(row).join("")}</tbody></table>`;
+  else {
+    const mine = players.filter(p => p.ally), theirs = players.filter(p => !p.ally);
+    table = `<table class="board"><thead>${head}</thead>
+      <tbody><tr class="team"><td colspan="4">Dein Team – ${m.ally_rounds}</td></tr>${mine.map(row).join("")}</tbody>
+      <tbody><tr class="team"><td colspan="4">Gegner – ${m.enemy_rounds}</td></tr>${theirs.map(row).join("")}</tbody></table>`;
+  }
+  $("#matchWrap").innerHTML = `<h2>Match</h2>
+    <div class="stats">
+      ${stat("Agent", esc(m.agent_name || "–"))}
+      ${ffa ? stat("Platz", m.placement + ".", m.result === "win" ? "good" : "") : ""}
+      ${stat("K / D / A", `${m.kills} / ${m.deaths} / ${m.assists}`)}
+      ${stat("K/D", fmtKD(m.kills, m.deaths), m.kills >= m.deaths ? "good" : "bad")}
+      ${ffa ? "" : stat("ACS", m.acs)}
+      ${stat("HS%", m.hs)}
+    </div>${table}`;
+}
+
 async function main() {
   vod = await fetchVod();
   if (!vod) { $("#main").innerHTML = `<h1>Nicht gefunden</h1><p>Diese Aufnahme gibt es nicht mehr. <a href="/">Zurück zur Liste</a></p>`; return; }
@@ -139,7 +176,13 @@ async function main() {
   mode = vod.status;
   // Poll while live / finalizing: update rounds + score, re-render when status changes.
   setInterval(async () => {
-    if (mode === "ready" || mode === "error") return;
+    if (mode === "error") return;
+    if (mode === "ready") { // match data usually arrives a few minutes after the match
+      if (vod.match || Date.now() - new Date(vod.started_at) > 6 * 3600e3) return;
+      const v = await fetchVod();
+      if (v?.match) { vod = v; $(".head .score").outerHTML = scoreHTML(v); loadMatch(v); }
+      return;
+    }
     const v = await fetchVod();
     if (!v) return;
     if (v.status !== mode) {

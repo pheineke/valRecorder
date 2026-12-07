@@ -120,3 +120,36 @@ func autostartEnabled() bool {
 	_, _, err = k.GetStringValue(appName)
 	return err == nil
 }
+
+func shooterLogPath() string {
+	return filepath.Join(os.Getenv("LOCALAPPDATA"), "VALORANT", "Saved", "Logs", "ShooterGame.log")
+}
+
+// matchSyncLoop attaches Riot match data to recorded VODs (see matchsync.go).
+func (a *App) matchSyncLoop() {
+	sync := &MatchSyncer{Src: NewMatchSource(riotLockfile(), shooterLogPath()), Now: time.Now}
+	lastErr := ""
+	for {
+		select {
+		case <-a.ctx.Done():
+			return
+		case <-time.After(time.Minute):
+		}
+		if _, err := os.Stat(riotLockfile()); err != nil {
+			continue // Riot client not running
+		}
+		sync.Pi = &API{Base: a.config().Server, HC: &http.Client{Timeout: 30 * time.Second}}
+		n, err := sync.SyncOnce()
+		if n > 0 {
+			logf("match data: %d VOD(s) updated", n)
+		}
+		msg := ""
+		if err != nil {
+			msg = err.Error()
+		}
+		if msg != lastErr && msg != "" {
+			logf("match data: %s", msg)
+		}
+		lastErr = msg
+	}
+}

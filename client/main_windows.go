@@ -287,6 +287,7 @@ func (a *App) prepare() {
 		a.ffLog = io.Discard
 	}
 	close(a.ready)
+	go a.matchSyncLoop()
 }
 
 func (a *App) startUpload(u *Uploader, done chan struct{}) {

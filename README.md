@@ -47,6 +47,17 @@ niedriger Priorität.
 
 Windows-Client: Log unter `%LOCALAPPDATA%\ValRecorder\valrecorder.log` und `ffmpeg.log`.
 
+## Matchdaten
+
+Das Windows-Programm holt nach jedem Match über den eingeloggten Riot-Client die Matchdaten
+(Agent, K/D/A, ACS, HS%, Scoreboard) und hängt sie an das Video (`PUT /api/vods/{id}/match`).
+Zugeordnet wird über die Startzeit (Matchbeginn −3 bis +10 Minuten nach Aufnahmestart).
+Es läuft minütlich, solange der Riot-Client offen ist, und holt auch ältere Aufnahmen
+(bis 14 Tage) nach. Genutzt werden die inoffiziellen Riot-Endpunkte (`match-history`,
+`match-details`), wie sie auch Tracker-Seiten verwenden. Der Pi speichert die Rohdaten
+(`match.json`) und baut die Zusammenfassung beim Start neu. Agent-Bilder kommen von
+valorant-api.com, verkleinert auf 128 px und gecacht unter `DATA_DIR/agents`.
+
 ## Entwicklung
 
 ```sh

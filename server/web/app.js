@@ -36,6 +36,7 @@ function dayLabel(d) {
 }
 
 function result(v) {
+  if (v.match?.result) return v.match.result;
   if (!v.rounds?.length && !v.ally && !v.enemy) return "none";
   if (v.ally > v.enemy) return "win";
   if (v.ally < v.enemy) return "loss";
@@ -57,3 +58,12 @@ function statusBadge(v) {
 }
 
 function title(v) { return v.map || (v.source === "obs" ? "OBS-Stream" : "Valorant"); }
+
+const queueNames = { competitive: "Competitive", unrated: "Unrated", deathmatch: "Deathmatch", swiftplay: "Swiftplay",
+  spikerush: "Spike Rush", ggteam: "Escalation", hurm: "Team Deathmatch", premier: "Premier", newmap: "Neue Map" };
+function modeName(v) { return queueNames[v.match?.queue] || v.mode || ""; }
+function agentImg(v, cls = "agent") {
+  if (v.match?.agent) return `<img class="${cls}" src="/agents/${esc(v.match.agent)}.png" alt="${esc(v.match.agent_name || "Agent")}" loading="lazy">`;
+  return `<span class="${cls} none" aria-hidden="true">${esc(title(v).slice(0, 1))}</span>`;
+}
+function fmtKD(k, d) { return (d ? k / d : k).toFixed(1).replace(".", ","); }

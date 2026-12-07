@@ -55,6 +55,9 @@ type Meta struct {
 	Rounds       []Round   `json:"rounds"`
 	HasMic       bool      `json:"has_mic"`
 	LastActivity time.Time `json:"last_activity"`
+	// Match data from the Riot client (see match.go).
+	Puuid string        `json:"puuid,omitempty"`
+	Match *MatchSummary `json:"match,omitempty"`
 }
 
 var idRe = regexp.MustCompile(`^\d{8}-\d{6}-[0-9a-f]{4}$`)

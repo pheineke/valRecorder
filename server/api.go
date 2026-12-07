@@ -9,6 +9,8 @@ package main
 //   POST /api/sessions/{id}/events            <- Event
 //   POST /api/sessions/{id}/finish            <- {"ally","enemy"}
 //   GET  /api/vods                            -> []Meta (newest first)
+//   PUT  /api/vods/{id}/match                 <- {"puuid","match"} Riot match-details (match.go)
+//   GET  /api/vods/{id}/match                 -> {"summary","players"}
 //   DELETE /api/vods/{id}
 //   GET  /vods/{id}/{video.mp4|mic.m4a|nomic.mp4|live.m3u8|seg_NNNNN.ts}[?dl=1]
 
@@ -61,11 +63,12 @@ type Server struct {
 	mu        sync.Mutex
 	settings  Settings
 	finalize  func(id string)
+	agents    *Agents
 	ClientExe string // path to ValRecorder.exe
 }
 
 func NewServer(st *Store) (*Server, error) {
-	srv := &Server{store: st, settings: DefaultSettings}
+	srv := &Server{store: st, settings: DefaultSettings, agents: NewAgents("https://valorant-api.com", st.Root())}
 	if b, err := os.ReadFile(srv.settingsPath()); err == nil {
 		var s Settings
 		if json.Unmarshal(b, &s) == nil && s.normalize().Valid() {
@@ -233,6 +236,9 @@ func (srv *Server) Handler() http.Handler {
 		writeJSON(w, map[string]int64{"free": free, "total": total, "min_free": MinFreeBytes})
 	})
 
+	mux.HandleFunc("PUT /api/vods/{id}/match", srv.putMatch)
+	mux.HandleFunc("GET /api/vods/{id}/match", srv.getMatch)
+	mux.HandleFunc("GET /agents/{file}", srv.serveAgentIcon)
 	mux.HandleFunc("GET /vods/{id}/{file}", srv.serveVodFile)
 
 	mux.HandleFunc("GET /download/ValRecorder.exe", func(w http.ResponseWriter, r *http.Request) {

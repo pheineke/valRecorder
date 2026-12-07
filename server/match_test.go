@@ -1,0 +1,205 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+const me = "aaaaaaaa-0000-0000-0000-000000000001"
+const jett = "add6443a-41bd-e414-f6ad-e58d267f4e95"
+
+func readFixture(t *testing.T, name string) json.RawMessage {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestSummarizeCompetitive(t *testing.T) {
+	s, players, err := summarize(readFixture(t, "match_comp.json"), me)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := MatchSummary{MatchID: "11111111-2222-3333-4444-555555555555", Queue: "competitive", Agent: jett,
+		Kills: 29, Deaths: 10, Assists: 4, ACS: 374, HS: 25, Result: "win", AllyRounds: 13, EnemyRounds: 8, Tier: 15}
+	if s.MatchID != want.MatchID || s.Queue != want.Queue || s.Agent != want.Agent || s.Kills != want.Kills ||
+		s.Deaths != want.Deaths || s.Assists != want.Assists || s.ACS != want.ACS || s.HS != want.HS ||
+		s.Result != want.Result || s.AllyRounds != want.AllyRounds || s.EnemyRounds != want.EnemyRounds || s.Tier != want.Tier {
+		t.Fatalf("summary\n got %+v\nwant %+v", s, want)
+	}
+	if len(players) != 10 {
+		t.Fatalf("%d players", len(players))
+	}
+	// Scoreboard: my team first, sorted by ACS; I am marked.
+	if !players[0].Me || players[0].Name != "Player#TEST" || !players[0].Ally || players[5].Ally {
+		t.Fatalf("scoreboard order/marking: %+v", players[:6])
+	}
+	if players[1].HS != 25 { // 1 head of 4 hits
+		t.Fatalf("teammate HS %d", players[1].HS)
+	}
+}
+
+func TestSummarizeDeathmatch(t *testing.T) {
+	s, players, err := summarize(readFixture(t, "match_dm.json"), me)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Result != "loss" || s.Placement != 2 || s.Kills != 31 || s.ACS != 0 || s.AllyRounds != 0 {
+		t.Fatalf("deathmatch summary %+v", s)
+	}
+	if len(players) != 4 || players[0].Kills != 40 {
+		t.Fatalf("deathmatch board sorted by kills: %+v", players)
+	}
+}
+
+func TestSummarizeRejectsForeignMatch(t *testing.T) {
+	if _, _, err := summarize(readFixture(t, "match_comp.json"), "someone-else"); err == nil {
+		t.Fatal("match without the player must be rejected")
+	}
+	if _, _, err := summarize(json.RawMessage(`{"nope":1}`), me); err == nil {
+		t.Fatal("garbage must be rejected")
+	}
+}
+
+func fakeAgentAPI(t *testing.T) (*httptest.Server, *int32) {
+	var iconHits int32
+	var ts *httptest.Server
+	ts = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/v1/agents":
+			fmt.Fprintf(w, `{"status":200,"data":[{"uuid":%q,"displayName":"Jett","displayIcon":%q}]}`, jett, ts.URL+"/icons/jett.png")
+		case r.URL.Path == "/icons/jett.png":
+			atomic.AddInt32(&iconHits, 1)
+			w.Header().Set("Content-Type", "image/png")
+			img := image.NewNRGBA(image.Rect(0, 0, 1024, 1024))
+			for i := range img.Pix {
+				img.Pix[i] = 0xc8
+			}
+			_ = png.Encode(w, img)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(ts.Close)
+	return ts, &iconHits
+}
+
+func putMatch(t *testing.T, url string, body any) (int, string) {
+	t.Helper()
+	b, _ := json.Marshal(body)
+	req, _ := http.NewRequest("PUT", url, strings.NewReader(string(b)))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	out, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(out)
+}
+
+func TestPutMatchStoresSummaryAndScoreboard(t *testing.T) {
+	srv, ts, _ := newTestServer(t)
+	api, _ := fakeAgentAPI(t)
+	srv.agents = NewAgents(api.URL, srv.store.Root())
+	m, _ := srv.store.CreateSession(time.Now(), "Sunset", "Competitive")
+	_ = srv.store.Update(m.ID, func(m *Meta) { m.Status = StatusReady; m.Ally, m.Enemy = 12, 8 })
+
+	body := map[string]any{"puuid": me, "match": readFixture(t, "match_comp.json")}
+	if c, out := putMatch(t, ts.URL+"/api/vods/"+m.ID+"/match", body); c != 200 {
+		t.Fatalf("PUT match %d %s", c, out)
+	}
+	got, _ := srv.store.Get(m.ID)
+	if got.Match == nil || got.Match.Kills != 29 || got.Match.AgentName != "Jett" {
+		t.Fatalf("meta match %+v", got.Match)
+	}
+	if got.Ally != 13 || got.Enemy != 8 { // the official score wins over presence polling
+		t.Fatalf("score %d:%d", got.Ally, got.Enemy)
+	}
+	if _, err := os.Stat(filepath.Join(srv.store.Dir(m.ID), "match.json")); err != nil {
+		t.Fatal("raw match not stored")
+	}
+	var list []Meta
+	doJSON(t, "GET", ts.URL+"/api/vods", nil, &list)
+	if list[0].Match == nil || list[0].Match.ACS != 374 {
+		t.Fatal("summary missing from VOD list")
+	}
+	var detail struct {
+		Summary MatchSummary `json:"summary"`
+		Players []PlayerLine `json:"players"`
+	}
+	if c := doJSON(t, "GET", ts.URL+"/api/vods/"+m.ID+"/match", nil, &detail); c != 200 || len(detail.Players) != 10 || detail.Players[0].AgentName != "Jett" {
+		t.Fatalf("GET match %d %+v", c, detail)
+	}
+
+	if c, _ := putMatch(t, ts.URL+"/api/vods/20261207-213000-ffff/match", body); c != 404 {
+		t.Fatalf("unknown vod: %d", c)
+	}
+	if c, _ := putMatch(t, ts.URL+"/api/vods/"+m.ID+"/match", map[string]any{"puuid": "x", "match": readFixture(t, "match_comp.json")}); c != 400 {
+		t.Fatalf("foreign match: %d", c)
+	}
+	if c := doJSON(t, "GET", ts.URL+"/api/vods/"+m.ID+"/match", nil, nil); c != 200 {
+		t.Fatal("rejected PUT must not remove existing match data")
+	}
+}
+
+// A parser fix must reach existing VODs: the summary is rebuilt from
+// match.json on startup.
+func TestMatchSummaryRebuiltOnStartup(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	m, _ := srv.store.CreateSession(time.Now(), "Sunset", "Competitive")
+	_ = srv.store.Update(m.ID, func(m *Meta) { m.Status = StatusReady; m.Puuid = me; m.Match = &MatchSummary{Kills: 1} })
+	if err := os.WriteFile(filepath.Join(srv.store.Dir(m.ID), "match.json"), readFixture(t, "match_comp.json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	srv.Maintain(true)
+	got, _ := srv.store.Get(m.ID)
+	if got.Match == nil || got.Match.Kills != 29 {
+		t.Fatalf("not rebuilt: %+v", got.Match)
+	}
+}
+
+func TestAgentIconIsCached(t *testing.T) {
+	srv, ts, _ := newTestServer(t)
+	api, hits := fakeAgentAPI(t)
+	srv.agents = NewAgents(api.URL, srv.store.Root())
+	for i := 0; i < 2; i++ {
+		resp, err := http.Get(ts.URL + "/agents/" + jett + ".png")
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := png.Decode(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != 200 || err != nil {
+			t.Fatalf("icon %d %v", resp.StatusCode, err)
+		}
+		// valorant-api.com only offers 1024 px icons: shrink them for the tiles.
+		if b := img.Bounds(); b.Dx() != 128 || b.Dy() != 128 {
+			t.Fatalf("icon %v, want 128x128", b)
+		}
+		if c := color.NRGBAModel.Convert(img.At(64, 64)).(color.NRGBA); c.R != 0xc8 || c.A != 0xc8 {
+			t.Fatalf("downscaled color wrong: %+v", c)
+		}
+	}
+	if atomic.LoadInt32(hits) != 1 {
+		t.Fatalf("icon downloaded %d times, want 1", *hits)
+	}
+	for _, bad := range []string{"/agents/nope.png", "/agents/" + strings.Repeat("0", 8) + "-0000-0000-0000-000000000000.png"} {
+		if resp, _ := http.Get(ts.URL + bad); resp.StatusCode != 404 {
+			t.Errorf("%s: %d, want 404", bad, resp.StatusCode)
+		}
+	}
+}

@@ -29,23 +29,44 @@ async function load() {
     list.innerHTML = `<div class="empty"><p>Noch keine Aufnahmen. Installiere das <a href="/download">Windows-Programm</a> – sobald du ein Match startest, taucht es hier auf.</p></div>`;
     return;
   }
-  let html = "", currentDay = "";
+  // group by day, newest first
+  const days = [];
   for (const v of vods) {
-    const d = new Date(v.started_at);
-    const label = dayLabel(d);
-    if (label !== currentDay) {
-      if (currentDay) html += "</section>";
-      html += `<section class="day"><h2>${esc(label)}</h2>`;
-      currentDay = label;
-    }
-    const sub = [v.mode, fmtDuration(v.duration), fmtSize(v.size)].filter(Boolean).map(esc).join(", ");
-    html += `<a class="vod" href="/vod?id=${encodeURIComponent(v.id)}">
-      <span class="time">${fmtTime(d)}</span>
-      <span class="what"><span class="map">${esc(title(v))}</span> ${statusBadge(v)}<br><span class="sub">${sub}</span></span>
-      ${scoreHTML(v)}
-    </a>`;
+    const d = new Date(v.started_at), label = dayLabel(d);
+    if (!days.length || days[days.length - 1].label !== label) days.push({ label, vods: [] });
+    days[days.length - 1].vods.push(v);
   }
-  list.innerHTML = html + "</section>";
+  let html = "";
+  for (const day of days) {
+    const teamGames = day.vods.filter(v => !v.match?.placement); // deathmatch has no win/loss
+    const w = teamGames.filter(v => result(v) === "win").length, l = teamGames.filter(v => result(v) === "loss").length;
+    html += `<section class="day"><div class="day-head"><h2>${esc(day.label)}</h2>${w || l
+      ? `<span class="wl" aria-label="${w} Siege, ${l} Niederlagen"><span class="w">${w} S</span> / <span class="l">${l} N</span></span>` : ""}</div>`;
+    for (const v of day.vods) html += tile(v);
+    html += "</section>";
+  }
+  list.innerHTML = html;
+}
+function cell(label, value, cls = "", opt = false) {
+  return `<span class="cell${opt ? " opt" : ""}"><span class="lbl">${label}</span><span class="val ${cls}">${value}</span></span>`;
+}
+function tile(v) {
+  const d = new Date(v.started_at), m = v.match, r = result(v);
+  const sub = [modeName(v), fmtTime(d), fmtDuration(v.duration)].filter(Boolean).map(esc).join(" // ");
+  let score;
+  if (m?.placement) score = cell("Platz", `${m.placement}.`, r === "win" ? "good" : "");
+  else if (r === "none") score = cell("Ergebnis", "–", "dim");
+  else score = cell("Ergebnis", `<span class="score ${r}">${v.ally} : ${v.enemy}</span>`);
+  const kda = m ? cell("K / D / A", `${m.kills} / ${m.deaths} / ${m.assists}`) : cell("K / D / A", "–", "dim");
+  const kd = m ? cell("K/D", fmtKD(m.kills, m.deaths), m.kills >= m.deaths ? "good" : "bad", true) : cell("K/D", "–", "dim", true);
+  const acs = cell("ACS", m?.acs ? m.acs : "–", m?.acs ? "" : "dim", true);
+  const hs = cell("HS%", m ? m.hs : "–", m ? "" : "dim", true);
+  const tint = m?.placement ? (r === "win" ? "win" : "") : r === "none" ? "" : r;
+  return `<a class="vod ${tint}" href="/vod?id=${encodeURIComponent(v.id)}">
+    ${agentImg(v)}
+    <span class="what"><span class="sub">${sub}</span><span class="map">${esc(title(v))}</span> ${statusBadge(v)}</span>
+    ${score}${kda}${kd}${acs}${hs}
+  </a>`;
 }
 
 async function disk() {
