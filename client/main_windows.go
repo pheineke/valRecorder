@@ -155,11 +155,13 @@ type App struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
 
-	ui      *uiServer
-	uiURL   string
-	mStatus *systray.MenuItem
-	icons   map[string][]byte
-	ffLog   io.Writer
+	ui         *uiServer
+	uiURL      string
+	winHwnd    uintptr // open ValRecorder window, 0 = closed
+	winOpening bool
+	mStatus    *systray.MenuItem
+	icons      map[string][]byte
+	ffLog      io.Writer
 }
 
 func newApp(cfg config) *App {

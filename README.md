@@ -26,7 +26,7 @@ oder auf dem PC `%LOCALAPPDATA%\ValRecorder\config.json` bearbeiten.
 | Client | `client/` | Go/Windows: Riot-Client-Presence → Match-Start/-Ende/Runden, ffmpeg (gfxcapture, Fallback ddagrab), WASAPI Prozess-Loopback (Spielton) + Mikro, Upload |
 
 Windows-Client: Tray-Menü → „Fenster öffnen“ zeigt Status, Protokoll und alle Einstellungen
-(lokale Web-Oberfläche auf 127.0.0.1 mit Zufalls-Token, angezeigt als Edge-App-Fenster).
+(lokale Web-Oberfläche auf 127.0.0.1 mit Zufalls-Token, angezeigt in einem eigenen Fenster mit eingebettetem WebView2 – es wird kein Browser gestartet).
 Die folgenden `config.json`-Optionen sind dort ebenfalls einstellbar.
 
 Ton und Bild versetzt? In `%LOCALAPPDATA%\ValRecorder\config.json` z.B. `"audio_offset_ms": -300`

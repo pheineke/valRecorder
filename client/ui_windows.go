@@ -34,27 +34,6 @@ func (a *App) startUI() {
 	a.uiURL = u
 }
 
-// openWindow shows the UI in an Edge app window (no tabs or address bar),
-// falling back to the default browser.
-func (a *App) openWindow() {
-	if a.uiURL == "" {
-		return
-	}
-	for _, base := range []string{os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramFiles"), filepath.Join(os.Getenv("LOCALAPPDATA"))} {
-		edge := filepath.Join(base, "Microsoft", "Edge", "Application", "msedge.exe")
-		if _, err := os.Stat(edge); err != nil {
-			continue
-		}
-		cmd := exec.Command(edge, "--app="+a.uiURL, "--window-size=620,900",
-			"--user-data-dir="+filepath.Join(appDir(), "window"), "--no-first-run", "--no-default-browser-check")
-		if err := cmd.Start(); err == nil {
-			go func() { _ = cmd.Wait() }()
-			return
-		}
-	}
-	openURL(a.uiURL)
-}
-
 // --- uiBackend ---
 
 func (a *App) State() UIState {
