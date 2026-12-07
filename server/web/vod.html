@@ -64,7 +64,8 @@ async function fetchVod() {
 
 /* ---------- video ---------- */
 function roundsHTML(v) {
-  if (!v.rounds?.length) return "";
+  // Deathmatch has no rounds: its score is a kill count, the markers would be arbitrary moments.
+  if (!v.rounds?.length || /deathmatch|hurm/i.test(`${v.mode || ""} ${v.match?.queue || ""}`)) return "";
   let pa = 0, pe = 0;
   const items = v.rounds.map((r, i) => {
     const cls = r.ally > pa ? "w" : r.enemy > pe ? "l" : "";
