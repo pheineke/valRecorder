@@ -58,3 +58,8 @@
 **Files:** `Dockerfile` (stage1: client exe bauen; stage2: server bauen; stage3: alpine+ffmpeg), `docker-compose.yml`, `README.md`
 - [ ] `docker compose up -d --build`; `curl :8742/api/settings`; End-to-End-Simulation: Segmente aus ffmpeg-Testquelle (2 Audiospuren) hochladen, finish, VOD abspielbar.
 - [ ] Commit.
+
+### Task 5: OBS/SRT-Ingest (Nachtrag)
+**Files:** `server/ingest.go`, `server/ingest_test.go`, Download-Seite (OBS-Anleitung), compose: `8743:8743/udp`
+- [ ] Ingest-Schleife: `ffmpeg -i srt://0.0.0.0:8743?mode=listener -map 0 -c copy -f hls -hls_time 10 -hls_list_size 0 -hls_segment_filename <tmp>/seg_%05d.ts <tmp>/index.m3u8`; Segmente werden aus der Playlist gelesen und per `Store.PutSegment` übernommen; bei ffmpeg-Ende → `Finish`.
+- [ ] Test: `parseM3U8` (pure) liefert Segmentnamen+Dauern; Integrationstest: ffmpeg-Testquelle → srt://127.0.0.1 → Session wird `ready`.

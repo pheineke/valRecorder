@@ -57,3 +57,11 @@ ohne eigene Stimme (z.B. für YouTube) exportiert werden können.
 - Kein Upload-Token (LAN, kein Passwort gewünscht).
 - Server-URL wird beim Bau in die .exe eingebettet (Default `http://192.168.1.50:8742`),
   im Client per `config.json` überschreibbar.
+
+## Nachtrag: OBS als Alternative (vom User gewünscht)
+- Pi nimmt zusätzlich SRT-Streams an (Port **8743/udp**, Listener). OBS-Stream an → neue
+  Session (Modus "OBS"), Stream aus → Finalisieren. Kein Transcoding: `-c copy` in HLS-Segmente
+  der Session, also gleiche LIVE-/VOD-/Download-Pipeline.
+- Mehrere Tonspuren via OBS "Benutzerdefinierte Ausgabe (FFmpeg)" (mpegts, Spur 1+2).
+  RTMP wird nicht angeboten (nur 1 Tonspur).
+- Keine Match-Erkennung im OBS-Weg. Anleitung auf der Download-Seite.
