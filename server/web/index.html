@@ -10,8 +10,7 @@
 <body>
 <main class="front" data-view="overview">
   <div class="hero">
-    <div id="hero-bg"></div>
-    <div class="hero-top"><div class="hero-clip" id="hero"></div></div>
+    <div class="hero-top"><div id="hero-bg"></div><div class="hero-clip" id="hero"></div></div>
     <div class="hero-bar">
       <div class="mini" id="mini"></div>
       <nav class="tabs" aria-label="Views">
@@ -391,7 +390,10 @@ function render() {
   const list = filtered(), a = aggregate(list), any = !!acc;
   $("#hero-bg").innerHTML = acc?.card ? `<img class="hero-bg" src="/cards/${esc(acc.card)}.png" alt="">` : "";
   $("#hero").innerHTML = heroHTML(acc, multi);
-  $("#mini").innerHTML = acc ? `${cardImg(acc, "mini-pic")}<span class="mini-name">${nameHTML(acc, multi)}</span>` : "";
+  const pic = acc ? cardImg(acc, "mini-pic") : "", who = esc(acc?.name || "Player");
+  $("#mini").innerHTML = !acc ? "" : multi
+    ? `<button type="button" class="mini-btn" data-accounts aria-haspopup="dialog" aria-label="${who} – switch account" title="${who} – switch account">${pic}</button>`
+    : `<span title="${who}">${pic}</span>`;
   const dlg = $("#accounts");
   if (multi) dlg.innerHTML = accountsHTML(accs, acc); else if (dlg.open) dlg.close();
   const f = vods.length ? filtersHTML() : "";

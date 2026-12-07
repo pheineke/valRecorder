@@ -62,6 +62,10 @@ func fakeRiot(t *testing.T) (*MatchSource, *int) {
 			w.WriteHeader(401)
 			return
 		}
+		if r.URL.Path == "/chat/v1/session" {
+			fmt.Fprint(w, `{"game_name":"Player","game_tag":"TEST","puuid":"`+me+`"}`)
+			return
+		}
 		if r.URL.Path == "/entitlements/v1/token" {
 			fmt.Fprint(w, `{"accessToken":"ACCESS","token":"ENTITLEMENT","subject":"`+me+`"}`)
 			return
@@ -307,5 +311,18 @@ func TestMatchSyncerAddsNamesAndBackfillsNamelessVODs(t *testing.T) {
 	s2 := &MatchSyncer{Pi: api2, Src: f2, Now: func() time.Time { return now }}
 	if n, _ := s2.SyncOnce(); n != 0 || len(pi2.puts) != 0 || !s2.gaveUp("nameless") {
 		t.Fatalf("backfill without names: n=%d puts=%v", n, pi2.puts)
+	}
+}
+
+// The own Riot ID also comes from the local client, so the profile has a
+// name even when the name service refuses.
+func TestMatchSourceNamesFallsBackToLocalClient(t *testing.T) {
+	src, _ := fakeRiot(t)
+	if _, _, err := src.History(1); err != nil {
+		t.Fatal(err)
+	}
+	names, err := src.Names([]string{me, "someone-else"}) // the fake name service rejects this list
+	if err != nil || names[me] != (playerName{"Player", "TEST"}) || len(names) != 1 {
+		t.Fatalf("names %+v, err %v", names, err)
 	}
 }

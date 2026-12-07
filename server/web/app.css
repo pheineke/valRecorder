@@ -72,15 +72,23 @@ dialog#accounts p { margin: .3rem 0 1rem; }
 .acct-cur { color: var(--signal); font-size: .8rem; font-weight: 600; }
 
 .hero { position: relative; overflow: hidden; border-radius: 10px; background: var(--ink-2); margin-bottom: .9rem; }
-.hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; opacity: .9; }
-.hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(22, 35, 63, .88) 12%, rgba(22, 35, 63, .35) 45%, rgba(22, 35, 63, 0) 75%); }
+/* The card's banner art is small (452×128): shown at its own proportions on the right, fading out to the left, never stretched across the page. */
+#hero-bg { position: absolute; inset: 0; overflow: hidden; }
+.hero-bg { position: absolute; top: 0; right: 0; height: 100%; width: auto; max-width: 70%; object-fit: cover; object-position: 50% 30%;
+  mask-image: linear-gradient(90deg, transparent, #000 38%); -webkit-mask-image: linear-gradient(90deg, transparent, #000 38%); }
+.hero { background: linear-gradient(90deg, var(--ink-2), #17223d); }
 .hero-top { position: relative; z-index: 1; display: grid; grid-template-rows: 1fr; transition: grid-template-rows .28s ease; }
 .hero-clip { overflow: hidden; min-height: 0; }
 main:not([data-view=overview]) .hero-top { grid-template-rows: 0fr; }
 .mini { display: flex; align-items: center; gap: .65rem; max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; transition: max-width .28s ease, opacity .28s ease, margin .28s ease; }
-main:not([data-view=overview]) .mini:not(:empty) { max-width: 22rem; opacity: 1; margin-right: 1.75rem; }
+main:not([data-view=overview]) .mini:not(:empty) { max-width: 4rem; opacity: 1; margin-right: 1.5rem; }
+main:not([data-view=overview]) .hero-bg { opacity: 0; }
+.hero-bg { transition: opacity .28s ease; }
+.mini-btn { background: none; border: 0; padding: 0; cursor: pointer; display: flex; border-radius: 6px; }
+.mini-btn:hover .mini-pic { border-color: var(--signal); }
+.mini > span { display: flex; }
 main[data-view=overview] .mini { visibility: hidden; }
-.mini-pic { width: 2.1rem; height: 2.1rem; border-radius: 5px; border: 2px solid var(--paper); background: var(--ink-3); object-fit: cover; flex: none; }
+.mini-pic { width: 2.3rem; height: 2.3rem; border-radius: 5px; border: 2px solid var(--paper); background: var(--ink-3); object-fit: cover; flex: none; }
 .mini-name { font: 600 1.2rem/1.2 var(--display); }
 .mini .tagline { color: var(--muted); font-size: .85rem; font-weight: 500; margin-left: .2rem; }
 .mini .acct-btn { padding: .3rem .3rem .3rem 0; }

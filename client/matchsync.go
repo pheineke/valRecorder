@@ -227,26 +227,61 @@ func (s *MatchSource) Names(puuids []string) (map[string]playerName, error) {
 	if a.access == "" {
 		return nil, errors.New("not authenticated")
 	}
+	names := map[string]playerName{}
 	ids, _ := json.Marshal(puuids)
 	b, err := s.pdDo(a, "PUT", "/name-service/v2/players", strings.NewReader(string(ids)))
-	if err != nil {
-		return nil, err
-	}
-	var l []struct {
-		Subject  string `json:"Subject"`
-		GameName string `json:"GameName"`
-		TagLine  string `json:"TagLine"`
-	}
-	if err := json.Unmarshal(b, &l); err != nil {
-		return nil, err
-	}
-	names := map[string]playerName{}
-	for _, x := range l {
-		if x.GameName != "" {
-			names[x.Subject] = playerName{x.GameName, x.TagLine}
+	if err == nil {
+		var l []struct {
+			Subject  string `json:"Subject"`
+			GameName string `json:"GameName"`
+			TagLine  string `json:"TagLine"`
+		}
+		if err = json.Unmarshal(b, &l); err == nil {
+			for _, x := range l {
+				if x.GameName != "" {
+					names[x.Subject] = playerName{x.GameName, x.TagLine}
+				}
+			}
 		}
 	}
+	// The player's own Riot ID is also known to the local client.
+	if _, ok := names[a.puuid]; !ok {
+		if n, ok := s.selfName(a.puuid); ok {
+			names[a.puuid] = n
+		}
+	}
+	if len(names) == 0 && err != nil {
+		return nil, err
+	}
 	return names, nil
+}
+
+// selfName asks the local Riot client who is logged in.
+func (s *MatchSource) selfName(puuid string) (playerName, bool) {
+	b, err := os.ReadFile(s.lockfile)
+	if err != nil {
+		return playerName{}, false
+	}
+	port, pw, err := parseLockfile(string(b))
+	if err != nil {
+		return playerName{}, false
+	}
+	req, _ := http.NewRequest("GET", s.localScheme+"://127.0.0.1:"+port+"/chat/v1/session", nil)
+	req.SetBasicAuth("riot", pw)
+	resp, err := s.local.Do(req)
+	if err != nil {
+		return playerName{}, false
+	}
+	defer resp.Body.Close()
+	var c struct {
+		GameName string `json:"game_name"`
+		GameTag  string `json:"game_tag"`
+		Puuid    string `json:"puuid"`
+	}
+	if resp.StatusCode != 200 || json.NewDecoder(resp.Body).Decode(&c) != nil || c.GameName == "" || !strings.EqualFold(c.Puuid, puuid) {
+		return playerName{}, false
+	}
+	return playerName{c.GameName, c.GameTag}, true
 }
 
 func decodeMatch(raw json.RawMessage) (map[string]any, []map[string]any) {
