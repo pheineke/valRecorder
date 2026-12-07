@@ -52,6 +52,15 @@ func TestParsePrivateRangeIsNotAMatch(t *testing.T) {
 	}
 }
 
+// Queueing from the range: agent select can still carry the range's map and
+// flow. There is no agent select for the range, so PREGAME is always a match.
+func TestAgentSelectAfterRangeIsAMatch(t *testing.T) {
+	p, _ := parsePrivate(b64(`{"matchPresenceData":{"sessionLoopState":"PREGAME","matchMap":"/Game/Maps/Poveglia/Range","provisioningFlow":"ShootingRange"}}`))
+	if !p.IsMatch() {
+		t.Fatalf("agent select not counted as match: %+v", p)
+	}
+}
+
 func TestModeNames(t *testing.T) {
 	cases := map[string]string{"competitive": "Competitive", "unrated": "Unrated", "swiftplay": "Swiftplay",
 		"deathmatch": "Deathmatch", "spikerush": "Spike Rush", "": "Custom", "newmode": "newmode"}

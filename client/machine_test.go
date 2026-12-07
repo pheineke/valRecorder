@@ -107,3 +107,25 @@ func TestMachineNoStartWithoutValorantProcess(t *testing.T) {
 		t.Fatalf("%v", kinds(a))
 	}
 }
+
+// Queued from the range: agent select starts the recording, and the stale
+// range map/mode must not end up as the recording's title.
+func TestMachineStartsInAgentSelectAfterRange(t *testing.T) {
+	m := &Machine{}
+	t0 := time.Unix(1000, 0)
+	ok := func(p Presence) PollResult { return PollResult{Presence: p, OK: true, ValorantRunning: true} }
+	if a := m.Step(ok(Presence{State: "INGAME", Map: "Range", Mode: "Custom", Flow: "ShootingRange"}), t0); len(a) != 0 {
+		t.Fatalf("range: %v", kinds(a))
+	}
+	a := m.Step(ok(Presence{State: "PREGAME", Map: "Range", Mode: "Custom", Flow: "ShootingRange"}), t0.Add(time.Second))
+	if kinds(a) != "start;" || a[0].Map != "" || a[0].Mode != "" {
+		t.Fatalf("agent select: %v %+v", kinds(a), a)
+	}
+	if a := m.Step(ok(Presence{State: "PREGAME", Map: "Range", Mode: "Custom", Flow: "ShootingRange"}), t0.Add(2*time.Second)); len(a) != 0 {
+		t.Fatalf("still stale: %v %+v", kinds(a), a)
+	}
+	a = m.Step(ok(Presence{State: "INGAME", Map: "Corrode", Mode: "Unrated", Flow: "Matchmaking"}), t0.Add(3*time.Second))
+	if kinds(a) != "meta;" || a[0].Map != "Corrode" || a[0].Mode != "Unrated" {
+		t.Fatalf("real map: %v %+v", kinds(a), a)
+	}
+}

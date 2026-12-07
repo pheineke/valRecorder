@@ -23,13 +23,20 @@ type Presence struct {
 }
 
 // IsMatch reports whether the presence describes agent select or a running
-// match (not menus, not the shooting range).
+// match (not menus, not the shooting range). Agent select always counts: the
+// range has none, but when queueing from the range the presence can still
+// carry the range's map and flow.
 func (p Presence) IsMatch() bool {
-	if p.State != "PREGAME" && p.State != "INGAME" {
-		return false
+	switch p.State {
+	case "PREGAME":
+		return true
+	case "INGAME":
+		return !p.isRange()
 	}
-	return p.Flow != "ShootingRange" && p.Map != "Range"
+	return false
 }
+
+func (p Presence) isRange() bool { return p.Flow == "ShootingRange" || p.Map == "Range" }
 
 func parseLockfile(s string) (port, password string, err error) {
 	parts := strings.Split(strings.TrimSpace(s), ":")

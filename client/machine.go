@@ -41,6 +41,9 @@ func (m *Machine) Step(r PollResult, now time.Time) []Action {
 	if !m.recording {
 		if r.OK && r.ValorantRunning && r.Presence.IsMatch() {
 			p := r.Presence
+			if p.isRange() { // left over from the range, the real map follows
+				p.Map, p.Mode = "", ""
+			}
 			m.recording, m.reachedGame = true, p.State == "INGAME"
 			m.mapName, m.mode, m.ally, m.enemy = p.Map, p.Mode, p.Ally, p.Enemy
 			m.menusSince, m.lastOK = time.Time{}, now
@@ -71,6 +74,9 @@ func (m *Machine) Step(r PollResult, now time.Time) []Action {
 		return nil
 	}
 	m.menusSince = time.Time{}
+	if p.isRange() {
+		p.Map, p.Mode = "", ""
+	}
 
 	var out []Action
 	if p.State == "INGAME" {

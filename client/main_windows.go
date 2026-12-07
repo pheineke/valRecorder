@@ -136,8 +136,11 @@ type session struct {
 	ally      int
 	enemy     int
 	startErr  error
-	capture   string // gfx | dda, method in use
-	transport string // segments | stream
+	capture   string      // gfx | dda, method in use
+	transport string      // segments | stream
+	begin     func() bool // tries to start the recorder; kept for retries
+	lastTry   time.Time
+	tries     int
 }
 
 type App struct {
@@ -338,7 +341,12 @@ func (a *App) loop() {
 				a.setStatus("rec", fmt.Sprintf("Aufnahme: %s %d:%d", nonEmpty(s.mapName, "Match"), s.ally, s.enemy))
 			}
 		case s != nil:
-			a.setStatus("warn", "Aufnahme fehlgeschlagen (siehe Logdatei)")
+			a.setStatus("warn", "Aufnahme fehlgeschlagen, neuer Versuch … (siehe Logdatei)")
+			if s.begin != nil && time.Since(s.lastTry) >= retryDelay {
+				if s.begin() {
+					logf("recording started after %d attempts", s.tries)
+				}
+			}
 		case running:
 			a.setStatus("game", "Valorant läuft – warte auf Match")
 		default:
@@ -410,22 +418,34 @@ func (a *App) startSession(act Action, pid uint32) {
 	}
 	mic := func(ctx context.Context, w io.Writer) { runCapture(ctx, "Mikrofon", openMic, w, logf) }
 
-	rec, capture, err := a.startWithFallback(opts, game, mic)
-	s.capture, s.transport = capture, map[bool]string{false: "segments", true: "stream"}[opts.Stream]
-	if err != nil {
-		logf("recording failed: %v", err)
-		s.startErr = err
-	}
-	s.rec = rec
-	a.mu.Lock()
-	a.cur = s
-	a.mu.Unlock()
-	if rec != nil {
+	s.transport = map[bool]string{false: "segments", true: "stream"}[opts.Stream]
+	// The capture can fail at the wrong moment (the game window changes while a
+	// map loads), so the loop calls begin again until it works or the match ends.
+	s.begin = func() bool {
+		s.lastTry, s.tries = time.Now(), s.tries+1
+		rec, capture, err := a.startWithFallback(opts, game, mic)
+		if err != nil {
+			logf("recording failed (attempt %d): %v", s.tries, err)
+			s.startErr = err
+			return false
+		}
+		s.startErr = nil
+		a.mu.Lock()
+		s.rec, s.capture = rec, capture
+		a.mu.Unlock()
 		s.up.Stream = rec.Stream // nil unless "stream" transport
 		s.up.Rate = uploadRate(settings.BitrateKbps, a.config().UploadLimitKbps)
 		a.startUpload(s.up, s.done)
+		return true
 	}
+	a.mu.Lock()
+	a.cur = s
+	a.mu.Unlock()
+	s.begin()
 }
+
+// retryDelay is how long to wait before trying to start a failed recording again.
+const retryDelay = 5 * time.Second
 
 // startWithFallback tries the capture methods in captureOrder, one after the other.
 func (a *App) startWithFallback(o RecOpts, game, mic AudioSource) (*Recorder, string, error) {
