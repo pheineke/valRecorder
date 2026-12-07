@@ -1,0 +1,45 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestBuildArgsGfxNvenc(t *testing.T) {
+	a := strings.Join(buildArgs(RecOpts{Encoder: "h264_nvenc", Capture: "gfx", Width: 1920, Height: 1080, FPS: 60,
+		BitrateKbps: 8000, GamePort: 5001, MicPort: 5002, OutDir: `C:\rec`}), " ")
+	for _, want := range []string{
+		"-f s16le -ar 48000 -ac 2", "-i tcp://127.0.0.1:5001?listen=1", "-i tcp://127.0.0.1:5002?listen=1",
+		`gfxcapture=window_exe='(?i)^VALORANT-Win64-Shipping\.exe$'`, "max_framerate=60", "capture_cursor=0",
+		"width=1920:height=1080:resize_mode=scale_aspect", ",fps=60[v]",
+		"-map [v] -map 0:a -map 1:a", "-c:v h264_nvenc", "-b:v 8000k", "-g 120",
+		"-c:a aac", "-f hls -hls_time 10 -hls_list_size 0",
+		`-hls_segment_filename C:\rec/seg_%05d.ts C:\rec/index.m3u8`,
+	} {
+		if !strings.Contains(a, want) {
+			t.Errorf("missing %q in\n%s", want, a)
+		}
+	}
+	if strings.Contains(a, "hwdownload") {
+		t.Error("nvenc must take d3d11 frames directly")
+	}
+}
+
+func TestBuildArgsDdaX264(t *testing.T) {
+	a := strings.Join(buildArgs(RecOpts{Encoder: "libx264", Capture: "dda", Width: 1280, Height: 720, FPS: 30,
+		BitrateKbps: 5000, GamePort: 1, MicPort: 2, OutDir: "out"}), " ")
+	for _, want := range []string{"ddagrab=output_idx=0:framerate=30", "hwdownload,format=bgra", "scale=1280:720", "format=yuv420p", "-c:v libx264", "-preset veryfast", "-g 60"} {
+		if !strings.Contains(a, want) {
+			t.Errorf("missing %q in\n%s", want, a)
+		}
+	}
+}
+
+func TestBuildArgsQsvUsesNV12(t *testing.T) {
+	for _, c := range []string{"gfx", "dda"} {
+		a := strings.Join(buildArgs(RecOpts{Encoder: "h264_qsv", Capture: c, Width: 1920, Height: 1080, FPS: 60, BitrateKbps: 8000, OutDir: "o"}), " ")
+		if !strings.Contains(a, "format=nv12") || strings.Contains(a, "yuv420p") {
+			t.Errorf("%s: qsv needs nv12:\n%s", c, a)
+		}
+	}
+}

@@ -1,0 +1,81 @@
+package main
+
+import (
+	"fmt"
+	"strconv"
+)
+
+// RecOpts configures one ffmpeg recording run.
+type RecOpts struct {
+	Encoder     string // h264_nvenc | h264_amf | h264_qsv | libx264
+	Capture     string // gfx (window capture, FFmpeg >= 8.1) | dda (desktop duplication fallback)
+	Width       int
+	Height      int
+	FPS         int
+	BitrateKbps int
+	GamePort    int
+	MicPort     int
+	OutDir      string
+}
+
+// hwEncoder: encoder accepts D3D11 frames straight from the capture filter.
+func hwEncoder(enc string) bool { return enc == "h264_nvenc" || enc == "h264_amf" }
+
+// swPixFmt is the system-memory pixel format the software path converts to.
+func swPixFmt(enc string) string {
+	if enc == "h264_qsv" {
+		return "nv12"
+	}
+	return "yuv420p"
+}
+
+func videoFilter(o RecOpts) string {
+	if o.Capture == "test" { // synthetic source for pipeline tests
+		return fmt.Sprintf("testsrc2=size=%dx%d:rate=%d,format=%s[v]", o.Width, o.Height, o.FPS, swPixFmt(o.Encoder))
+	}
+	if o.Capture == "dda" {
+		// Fallback: desktop duplication of the primary monitor, scaled on the CPU.
+		return fmt.Sprintf("ddagrab=output_idx=0:framerate=%d:draw_mouse=0,hwdownload,format=bgra,scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:-1:-1,format=%s,fps=%d[v]",
+			o.FPS, o.Width, o.Height, o.Width, o.Height, swPixFmt(o.Encoder), o.FPS)
+	}
+	f := fmt.Sprintf(`gfxcapture=window_exe='(?i)^VALORANT-Win64-Shipping\.exe$':max_framerate=%d:capture_cursor=0:width=%d:height=%d:resize_mode=scale_aspect`,
+		o.FPS, o.Width, o.Height)
+	if !hwEncoder(o.Encoder) {
+		f += ",hwdownload,format=bgra,format=" + swPixFmt(o.Encoder)
+	}
+	return f + fmt.Sprintf(",fps=%d[v]", o.FPS)
+}
+
+func encoderArgs(o RecOpts) []string {
+	br := strconv.Itoa(o.BitrateKbps) + "k"
+	a := []string{"-c:v", o.Encoder, "-b:v", br, "-maxrate", strconv.Itoa(o.BitrateKbps*3/2) + "k",
+		"-bufsize", strconv.Itoa(o.BitrateKbps*2) + "k", "-g", strconv.Itoa(o.FPS * 2)}
+	switch o.Encoder {
+	case "h264_nvenc":
+		a = append(a, "-preset", "p4", "-rc", "vbr")
+	case "h264_amf":
+		a = append(a, "-quality", "balanced", "-rc", "vbr_peak")
+	case "h264_qsv":
+		a = append(a, "-preset", "faster")
+	default:
+		a = append(a, "-preset", "veryfast", "-pix_fmt", "yuv420p")
+	}
+	return a
+}
+
+func buildArgs(o RecOpts) []string {
+	audioIn := func(port int) []string {
+		return []string{"-thread_queue_size", "4096", "-f", "s16le", "-ar", "48000", "-ac", "2",
+			"-i", fmt.Sprintf("tcp://127.0.0.1:%d?listen=1", port)}
+	}
+	a := []string{"-hide_banner", "-loglevel", "warning", "-y"}
+	a = append(a, audioIn(o.GamePort)...)
+	a = append(a, audioIn(o.MicPort)...)
+	a = append(a, "-filter_complex", videoFilter(o), "-map", "[v]", "-map", "0:a", "-map", "1:a")
+	a = append(a, encoderArgs(o)...)
+	a = append(a, "-c:a", "aac", "-b:a", "160k",
+		"-metadata:s:a:0", "title=Valorant", "-metadata:s:a:1", "title=Mikrofon",
+		"-f", "hls", "-hls_time", "10", "-hls_list_size", "0", "-hls_segment_type", "mpegts",
+		"-hls_segment_filename", o.OutDir+"/seg_%05d.ts", o.OutDir+"/index.m3u8")
+	return a
+}
