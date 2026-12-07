@@ -1,0 +1,37 @@
+# ValRecorder
+
+Nimmt Valorant-Matches auf dem Windows-PC automatisch auf und stellt sie auf dem Pi als VODs bereit.
+
+- Website: **http://192.168.1.50:8742** (Aufnahmen, Einstellungen, Download des Windows-Programms)
+- OBS-Alternative: SRT auf **udp/8743** (Anleitung auf der Download-Seite)
+
+## Betrieb
+
+```sh
+docker compose up -d --build     # bauen + starten (baut auch ValRecorder.exe)
+docker logs -f valrecorder       # Server-Log
+```
+
+Daten liegen in `./data` (`vods/<id>/video.mp4`, `mic.m4a`, `meta.json`, `settings.json`).
+Fällt der freie Platz unter 10 GB, löscht der Server die ältesten fertigen VODs.
+
+Andere Server-Adresse für die .exe: `SERVER_URL` in `docker-compose.yml` ändern und neu bauen,
+oder auf dem PC `%LOCALAPPDATA%\ValRecorder\config.json` bearbeiten.
+
+## Aufbau
+
+| Teil | Pfad | Aufgabe |
+|---|---|---|
+| Server | `server/` | Go, nimmt Segmente an, remuxt (`-c copy`) zu MP4, Website, SRT-Ingest |
+| Client | `client/` | Go/Windows: Riot-Client-Presence → Match-Start/-Ende/Runden, ffmpeg (gfxcapture, Fallback ddagrab), WASAPI Prozess-Loopback (Spielton) + Mikro, Upload |
+
+Windows-Client: Log unter `%LOCALAPPDATA%\ValRecorder\valrecorder.log` und `ffmpeg.log`.
+
+## Entwicklung
+
+```sh
+scripts/go.sh server test ./...                       # Server-Tests (inkl. ffmpeg/SRT)
+scripts/go.sh client test ./...                       # Client-Logik + ffmpeg-Pipeline
+GOOS=windows GOARCH=amd64 scripts/go.sh client vet ./...
+scripts/simulate.sh http://localhost:8742 finish       # simuliert einen Client-Upload
+```

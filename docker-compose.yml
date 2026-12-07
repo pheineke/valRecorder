@@ -1,0 +1,15 @@
+services:
+  valrecorder:
+    build:
+      context: .
+      args:
+        # Address the Windows program uploads to (baked into ValRecorder.exe).
+        SERVER_URL: http://192.168.1.50:8742
+    container_name: valrecorder
+    restart: unless-stopped
+    ports:
+      - "8742:8742"       # website + upload API
+      - "8743:8743/udp"   # SRT ingest for OBS
+    volumes:
+      - ./data:/data
+    mem_limit: 256m
