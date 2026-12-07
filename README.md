@@ -25,6 +25,9 @@ oder auf dem PC `%LOCALAPPDATA%\ValRecorder\config.json` bearbeiten.
 | Server | `server/` | Go, nimmt Segmente an, remuxt (`-c copy`) zu MP4, Website, SRT-Ingest |
 | Client | `client/` | Go/Windows: Riot-Client-Presence → Match-Start/-Ende/Runden, ffmpeg (gfxcapture, Fallback ddagrab), WASAPI Prozess-Loopback (Spielton) + Mikro, Upload |
 
+Ton und Bild versetzt? In `%LOCALAPPDATA%\ValRecorder\config.json` z.B. `"audio_offset_ms": -300`
+eintragen (negativ = Ton früher), Programm über das Tray-Menü beenden und neu starten.
+
 Windows-Client: Log unter `%LOCALAPPDATA%\ValRecorder\valrecorder.log` und `ffmpeg.log`.
 
 ## Entwicklung
