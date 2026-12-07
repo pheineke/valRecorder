@@ -245,6 +245,8 @@ func (srv *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/ranks", srv.serveRanks)
 	mux.HandleFunc("GET /ranks/{file}", srv.serveRankIcon)
 	mux.HandleFunc("GET /cards/{file}", srv.serveCard)
+	mux.HandleFunc("GET /maps/{file}", srv.serveMapImage)
+	mux.HandleFunc("GET /weapons/{file}", srv.serveWeaponIcon)
 	mux.HandleFunc("GET /cards/small/{file}", srv.serveCard)
 	mux.HandleFunc("GET /vods/{id}/{file}", srv.serveVodFile)
 

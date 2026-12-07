@@ -336,3 +336,74 @@ func TestSummaryCarriesProfileAndAdvancedStats(t *testing.T) {
 		t.Fatalf("mates %v", s.Mates)
 	}
 }
+
+// The full match view agrees with the single-player details for me and
+// carries the same stats for everyone else.
+func TestFullMatchStatsForAllPlayers(t *testing.T) {
+	raw := readFixture(t, "match_rounds.json")
+	f, err := fullMatch(raw, me)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, _ := matchDetails(raw, me)
+	if f.FFA || len(f.Rounds) != 5 || len(f.Teams) != 2 || !f.Teams[0].Ally || len(f.Players) < 4 {
+		t.Fatalf("shape: ffa=%v rounds=%d teams=%+v players=%d", f.FFA, len(f.Rounds), f.Teams, len(f.Players))
+	}
+	var mine *FullPlayer
+	kills, deaths := 0, 0
+	for i := range f.Players {
+		p := &f.Players[i]
+		if p.Me {
+			mine = p
+		}
+		for _, v := range p.Versus {
+			kills += v.Kills
+			deaths += v.Deaths
+		}
+		if i > 0 && p.Ally && !f.Players[i-1].Ally {
+			t.Fatal("my team must come first")
+		}
+	}
+	if mine == nil || !mine.Ally {
+		t.Fatal("me missing")
+	}
+	if int(mine.ADR+0.5) != d.Stats.ADR || mine.DDDelta != d.Stats.DDDelta || mine.KAST != d.Stats.KAST ||
+		mine.FK != d.Stats.FirstKills || mine.FD != d.Stats.FirstDeaths {
+		t.Fatalf("me %+v, details %+v", mine, d.Stats)
+	}
+	if kills == 0 || kills != deaths {
+		t.Fatalf("duel matrix: %d kills, %d deaths", kills, deaths)
+	}
+	if got := mine.Attack.Kills + mine.Defense.Kills; got != mine.Kills {
+		t.Fatalf("attack+defense kills %d, total %d", got, mine.Kills)
+	}
+	r := f.Rounds[0]
+	if r.N != 1 || len(r.Players) != len(f.Players) || r.Attack == "" || r.Winner == "" {
+		t.Fatalf("round %+v", r)
+	}
+	for i := 1; i < len(f.Rounds[3].Kills); i++ {
+		if f.Rounds[3].Kills[i].T < f.Rounds[3].Kills[i-1].T {
+			t.Fatal("kills not in time order")
+		}
+	}
+}
+
+func TestFullMatchDeathmatch(t *testing.T) {
+	f, err := fullMatch(readFixture(t, "match_dm.json"), me)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.FFA || len(f.Rounds) != 0 || len(f.Teams) != 0 || f.Players[0].Kills != 40 || f.Players[0].ACS != 0 {
+		t.Fatalf("deathmatch %+v", f)
+	}
+}
+
+func TestWeaponKey(t *testing.T) {
+	for in, want := range map[[2]string]string{
+		{"Weapon", "9C82E19D-4575-0200-1A81-3EACF00CF872"}: "9c82e19d-4575-0200-1a81-3eacf00cf872",
+		{"Weapon", ""}: "other", {"Ability", "Ultimate"}: "ability", {"Bomb", ""}: "spike", {"Melee", ""}: "melee", {"", ""}: "other"} {
+		if got := weaponKey(in[0], in[1]); got != want {
+			t.Errorf("weaponKey(%q, %q) = %q, want %q", in[0], in[1], got, want)
+		}
+	}
+}

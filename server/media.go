@@ -25,6 +25,8 @@ type Media struct {
 	mu    sync.Mutex
 	tiers map[int]rankTier
 	tried time.Time
+	lists map[string]json.RawMessage // other valorant-api lists by name (maps, weapons)
+	listT map[string]time.Time
 	dl    sync.Mutex // one download at a time
 }
 
@@ -176,4 +178,169 @@ func (srv *Server) serveCard(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := srv.media.fetch(srv.media.cdn+"/playercards/"+id+"/"+art+".png", filepath.Join(srv.media.dir, name), false)
 	srv.serveImage(w, r, p, err)
+}
+
+// MapInfo is a map's minimap and how game coordinates land on it:
+// u = y*XMul + XAdd, v = x*YMul + YAdd (fractions of the image).
+type MapInfo struct {
+	UUID string  `json:"uuid"`
+	Name string  `json:"name"`
+	XMul float64 `json:"x_mul"`
+	YMul float64 `json:"y_mul"`
+	XAdd float64 `json:"x_add"`
+	YAdd float64 `json:"y_add"`
+}
+
+type apiMap struct {
+	UUID        string  `json:"uuid"`
+	DisplayName string  `json:"displayName"`
+	DisplayIcon string  `json:"displayIcon"`
+	MapURL      string  `json:"mapUrl"`
+	XMul        float64 `json:"xMultiplier"`
+	YMul        float64 `json:"yMultiplier"`
+	XAdd        float64 `json:"xScalarToAdd"`
+	YAdd        float64 `json:"yScalarToAdd"`
+}
+
+type apiWeapon struct {
+	UUID           string `json:"uuid"`
+	DisplayName    string `json:"displayName"`
+	KillStreamIcon string `json:"killStreamIcon"`
+}
+
+// list returns the "data" array of a valorant-api list, cached on disk
+// (name.json) and in memory; a failed download is retried after an hour.
+func (m *Media) list(name, path string, out any) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.lists == nil {
+		m.lists, m.listT = map[string]json.RawMessage{}, map[string]time.Time{}
+	}
+	file := filepath.Join(m.dir, name+".json")
+	if m.lists[name] == nil {
+		if b, err := os.ReadFile(file); err == nil {
+			m.lists[name] = b
+		}
+	}
+	if m.lists[name] == nil && time.Since(m.listT[name]) >= time.Hour {
+		m.listT[name] = time.Now()
+		resp, err := m.hc.Get(m.api + path)
+		if err != nil {
+			log.Printf("%s: %v", name, err)
+			return false
+		}
+		defer resp.Body.Close()
+		var r struct {
+			Data json.RawMessage `json:"data"`
+		}
+		if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(&r) != nil || len(r.Data) < 3 {
+			log.Printf("%s: bad response %d", name, resp.StatusCode)
+			return false
+		}
+		m.lists[name] = r.Data
+		_ = os.WriteFile(file, r.Data, 0o644)
+	}
+	return m.lists[name] != nil && json.Unmarshal(m.lists[name], out) == nil
+}
+
+func (m *Media) maps() []apiMap {
+	var l []apiMap
+	m.list("maps", "/v1/maps", &l)
+	return l
+}
+
+func (m *Media) weapons() []apiWeapon {
+	var l []apiWeapon
+	m.list("weapons", "/v1/weapons", &l)
+	return l
+}
+
+// MapByPath finds a map by Riot's map id (e.g. /Game/Maps/Ascent/Ascent).
+func (m *Media) MapByPath(path string) *MapInfo {
+	for _, x := range m.maps() {
+		if path != "" && strings.EqualFold(x.MapURL, path) && x.DisplayIcon != "" {
+			return &MapInfo{UUID: x.UUID, Name: x.DisplayName, XMul: x.XMul, YMul: x.YMul, XAdd: x.XAdd, YAdd: x.YAdd}
+		}
+	}
+	return nil
+}
+
+// WeaponNames maps weapon uuids to their names.
+func (m *Media) WeaponNames() map[string]string {
+	names := map[string]string{}
+	for _, w := range m.weapons() {
+		names[strings.ToLower(w.UUID)] = w.DisplayName
+	}
+	return names
+}
+
+func (srv *Server) serveMapImage(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSuffix(r.PathValue("file"), ".png")
+	if srv.media == nil || !agentUUIDRe.MatchString(id) {
+		http.NotFound(w, r)
+		return
+	}
+	for _, x := range srv.media.maps() {
+		if x.UUID == id && x.DisplayIcon != "" {
+			p, err := srv.media.fetch(x.DisplayIcon, filepath.Join(srv.media.dir, "map-"+id+".png"), false)
+			srv.serveImage(w, r, p, err)
+			return
+		}
+	}
+	http.NotFound(w, r)
+}
+
+func (srv *Server) serveWeaponIcon(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSuffix(r.PathValue("file"), ".png")
+	if srv.media == nil || !agentUUIDRe.MatchString(id) {
+		http.NotFound(w, r)
+		return
+	}
+	for _, x := range srv.media.weapons() {
+		if strings.ToLower(x.UUID) == id && x.KillStreamIcon != "" {
+			p, err := srv.media.fetch(x.KillStreamIcon, filepath.Join(srv.media.dir, "weapon-"+id+".png"), false)
+			srv.serveImage(w, r, p, err)
+			return
+		}
+	}
+	http.NotFound(w, r)
+}
+
+// decorateFull adds what needs the caches: agent and weapon names, the minimap.
+func (srv *Server) decorateFull(f *FullMatch) {
+	names := map[string]string{}
+	if srv.media != nil {
+		names = srv.media.WeaponNames()
+		f.Map = srv.media.MapByPath(f.MapID)
+	}
+	name := func(id, fallback string) string {
+		if n := names[id]; n != "" {
+			return n
+		}
+		if fallback == "" {
+			return "Weapon"
+		}
+		return fallback
+	}
+	for i := range f.Players {
+		p := &f.Players[i]
+		if srv.agents != nil {
+			p.AgentName = srv.agents.Name(p.Agent)
+		}
+		for j := range p.Weapons {
+			p.Weapons[j].Name = name(p.Weapons[j].ID, p.Weapons[j].Name)
+		}
+	}
+	for i := range f.Rounds {
+		for j := range f.Rounds[i].Kills {
+			k := &f.Rounds[i].Kills[j]
+			k.WeaponName = name(k.Weapon, k.WeaponName)
+		}
+		for j := range f.Rounds[i].Players {
+			rp := &f.Rounds[i].Players[j]
+			if rp.Weapon != "" {
+				rp.WeaponName = name(rp.Weapon, "")
+			}
+		}
+	}
 }
