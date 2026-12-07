@@ -66,6 +66,27 @@ func TestSummarizeDeathmatch(t *testing.T) {
 	}
 }
 
+// Real deathmatches carry a single pseudo round (roundNum 0, FreeForAll):
+// that must not turn the whole match score into a per-round ACS.
+func TestSummarizeDeathmatchWithPseudoRound(t *testing.T) {
+	var m map[string]any
+	_ = json.Unmarshal(readFixture(t, "match_dm.json"), &m)
+	m["roundResults"] = []any{map[string]any{"roundNum": 0, "winningTeamRole": "FreeForAll", "playerStats": []any{}}}
+	raw, _ := json.Marshal(m)
+	s, players, err := summarize(raw, me)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.ACS != 0 || s.Rounds != 0 {
+		t.Fatalf("deathmatch ACS %d rounds %d", s.ACS, s.Rounds)
+	}
+	for _, p := range players {
+		if p.ACS != 0 {
+			t.Fatalf("deathmatch board has ACS: %+v", p)
+		}
+	}
+}
+
 func TestSummarizeRejectsForeignMatch(t *testing.T) {
 	if _, _, err := summarize(readFixture(t, "match_comp.json"), "someone-else"); err == nil {
 		t.Fatal("match without the player must be rejected")

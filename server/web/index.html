@@ -137,7 +137,7 @@ function statsHTML(list, a) {
         <div class="kpis">
           ${hasRounds ? kpi("Schaden pro Runde", nf(a.ADR, 1)) : ""}
           ${kpi("K/D", ratio(a.k, a.d), a.k >= a.d ? "good" : "bad")}
-          ${kpi("Headshots", nf(a.HS, 1) + " %")}
+          ${a.hits ? kpi("Headshots", nf(a.HS, 1) + " %") : ""}
           ${team ? kpi("Siegquote", pctOf(a.w, team, 1), a.w >= a.l ? "good" : "bad") : ""}
         </div>
       </div>
@@ -158,13 +158,13 @@ function statsHTML(list, a) {
           <td><span class="who"><img src="/agents/${esc(g.key)}.png" alt="" loading="lazy">${esc(m0.agent_name || "?")}</span></td>
           <td class="num">${s.n}</td><td class="num">${t ? pctOf(s.w, t) : "–"}</td><td class="num">${ratio(s.k, s.d)}</td>
           <td class="num opt">${s.rounds ? nf(s.ADR) : "–"}</td><td class="num">${s.rounds ? nf(s.ACS) : "–"}</td>
-          <td class="num opt ${s.DD >= 0 ? "good" : "bad"}">${s.rounds ? signed(Math.round(s.DD)) : "–"}</td><td class="num opt">${nf(s.HS)} %</td></tr>`; }).join("")}
+          <td class="num opt ${s.rounds ? (s.DD >= 0 ? "good" : "bad") : ""}">${s.rounds ? signed(Math.round(s.DD)) : "–"}</td><td class="num opt">${s.hits ? nf(s.HS) + " %" : "–"}</td></tr>`; }).join("")}
         </tbody></table></section>
       <section class="card" aria-labelledby="h-maps"><h2 id="h-maps">Maps</h2>
         <table class="tbl"><thead><tr><th>Map</th><th class="num">Matches</th><th class="num">S – N</th><th class="num">Sieg %</th><th class="num opt">K/D</th></tr></thead><tbody>
         ${maps.map(g => { const s = g.s, t = s.w + s.l; return `<tr><td>${esc(g.key)}</td><td class="num">${s.n}</td>
-          <td class="num"><span class="good">${s.w}</span> – <span class="bad">${s.l}</span></td>
-          <td class="num"><span class="wbar"><i style="width:${t ? 100 * s.w / t : 0}%"></i></span>${t ? pctOf(s.w, t) : "–"}</td>
+          <td class="num">${t ? `<span class="good">${s.w}</span> – <span class="bad">${s.l}</span>` : "–"}</td>
+          <td class="num">${t ? `<span class="wbar"><i style="width:${100 * s.w / t}%"></i></span>${pctOf(s.w, t)}` : "–"}</td>
           <td class="num opt">${ratio(s.k, s.d)}</td></tr>`; }).join("")}
         </tbody></table></section>
     </div>`;
@@ -270,7 +270,7 @@ function matchRow(v) {
     ${m ? col("K/D", ratio(m.kills, m.deaths, 1), m.kills >= m.deaths ? "good" : "bad") : dash("K/D")}
     ${m ? col("K / D / A", `${m.kills} / ${m.deaths} / ${m.assists}`, "", false, "kda") : col("K / D / A", "–", "dim", false, "kda")}
     ${m?.rounds ? col("DDΔ", signed(m.dd_delta), m.dd_delta >= 0 ? "good" : "bad", true) : dash("DDΔ", true)}
-    ${m ? col("HS%", m.hs, "", true) : dash("HS%", true)}
+    ${m && (m.head_hits + m.body_hits + m.leg_hits) > 0 ? col("HS%", m.hs, "", true) : dash("HS%", true)}
     ${m?.acs ? col("ACS", m.acs, "", true) : dash("ACS", true)}
   </a>`;
 }
@@ -291,7 +291,7 @@ function listHTML(list) {
       <span class="wl">${a.w + a.l ? `<span class="good">${a.w} S</span> / <span class="bad">${a.l} N</span>` : ""}</span>
       <span class="opt"></span>
       ${a.n ? col("K/D", ratio(a.k, a.d, 1)) + col(`${a.k} K / ${a.d} D / ${a.as} A`, ratio(a.k + a.as, a.d) + " KDA") +
-        col("DDΔ", a.rounds ? signed(Math.round(a.DD)) : "–", "", true) + col("HS%", nf(a.HS), "", true) +
+        col("DDΔ", a.rounds ? signed(Math.round(a.DD)) : "–", "", true) + col("HS%", a.hits ? nf(a.HS) : "–", "", true) +
         col("ACS", a.rounds ? nf(a.ACS) : "–", "", true) : ""}
       </div>${day.vods.map(matchRow).join("")}</section>`;
   }).join("");

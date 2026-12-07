@@ -135,7 +135,9 @@ func summarize(raw json.RawMessage, puuid string) (MatchSummary, []PlayerLine, e
 			}
 		}
 	}
-	hasRounds := len(m.RoundResults) > 0
+	// Deathmatch has no real rounds (Riot sends one free-for-all pseudo round).
+	ffa := len(m.Teams) > 2
+	hasRounds := len(m.RoundResults) > 0 && !ffa
 	myTeam := ""
 	for _, p := range m.Players {
 		if strings.EqualFold(p.Subject, puuid) {
@@ -165,7 +167,6 @@ func summarize(raw json.RawMessage, puuid string) (MatchSummary, []PlayerLine, e
 				HeadHits: head[p.Subject], BodyHits: body[p.Subject], LegHits: legs[p.Subject]}
 		}
 	}
-	ffa := len(m.Teams) > 2
 	if ffa {
 		// Free-for-all (deathmatch): every player is a team; rank by kills.
 		sort.SliceStable(lines, func(i, j int) bool { return lines[i].Kills > lines[j].Kills })
