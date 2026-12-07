@@ -21,6 +21,7 @@ type RoundLine struct {
 	Score      int    `json:"score"`
 	Died       bool   `json:"died"`
 	Traded     bool   `json:"traded,omitempty"`
+	Clutch     int    `json:"clutch,omitempty"` // won a 1vN as the last one alive
 	FirstKill  bool   `json:"first_kill,omitempty"`
 	FirstDeath bool   `json:"first_death,omitempty"`
 	Planted    bool   `json:"planted,omitempty"`
@@ -40,6 +41,7 @@ type MatchStats struct {
 	DamageTaken int         `json:"damage_taken"`
 	Plants      int         `json:"plants"`
 	Defuses     int         `json:"defuses"`
+	Clutches    int         `json:"clutches"`
 	Multi       map[int]int `json:"multi"` // kills in one round (2..5) → rounds
 }
 
@@ -222,6 +224,13 @@ func matchDetails(raw json.RawMessage, puuid string) (MatchDetails, error) {
 				l.FirstKill, l.FirstDeath = k.Killer == me, k.Victim == me
 			}
 		}
+		l.Clutch = clutchSize(kills[i], team, me, myTeam)
+		if !l.Win {
+			l.Clutch = 0
+		}
+		if l.Clutch > 0 {
+			d.Stats.Clutches++
+		}
 		if l.Died {
 			for _, k := range kills[i] {
 				if k.Victim == killer && team[k.Killer] == myTeam && k.RoundTime >= deathAt && k.RoundTime-deathAt <= tradeWindowMs {
@@ -272,4 +281,36 @@ func matchDetails(raw json.RawMessage, puuid string) (MatchDetails, error) {
 		return a.Kills+a.Deaths > b.Kills+b.Deaths
 	})
 	return d, nil
+}
+
+// clutchSize returns N when the player became the last one alive on their
+// team against N enemies (0 otherwise). Everyone is alive at round start.
+func clutchSize(kills []riotKill, team map[string]string, me, myTeam string) int {
+	allies, enemies := 0, 0
+	for _, t := range team {
+		if t == myTeam {
+			allies++
+		} else {
+			enemies++
+		}
+	}
+	dead := map[string]bool{}
+	for _, k := range kills {
+		if dead[k.Victim] {
+			continue
+		}
+		dead[k.Victim] = true
+		if team[k.Victim] == myTeam {
+			allies--
+		} else {
+			enemies--
+		}
+		if dead[me] {
+			return 0
+		}
+		if allies == 1 && enemies > 0 {
+			return enemies
+		}
+	}
+	return 0
 }

@@ -3,8 +3,14 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
+	"image"
+	"image/png"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 )
 
@@ -31,5 +37,47 @@ func TestClientInfo(t *testing.T) {
 	srv.ClientExe = filepath.Join(t.TempDir(), "missing.exe")
 	if c := doJSON(t, "GET", ts.URL+"/api/client", nil, nil); c != 404 {
 		t.Fatalf("missing exe: %d", c)
+	}
+}
+
+// Rank icons and player cards are cached on the Pi like agent icons.
+func TestRankAndCardImages(t *testing.T) {
+	srv, ts, _ := newTestServer(t)
+	var hits int32
+	var api *httptest.Server
+	api = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		switch r.URL.Path {
+		case "/v1/competitivetiers":
+			fmt.Fprintf(w, `{"data":[{"uuid":"old","tiers":[{"tier":12,"tierName":"OLD","largeIcon":"x"}]},
+				{"uuid":"new","tiers":[{"tier":0,"tierName":"UNRANKED","largeIcon":null},{"tier":12,"tierName":"GOLD 1","largeIcon":%q}]}]}`, api.URL+"/rank12.png")
+		case "/rank12.png", "/playercards/9fb348bc-41a0-91ad-8a3e-818035c4e561/wideart.png":
+			_ = png.Encode(w, image.NewNRGBA(image.Rect(0, 0, 256, 256)))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(api.Close)
+	srv.media = NewMedia(api.URL, api.URL, srv.store.Root())
+	var names map[string]string
+	if c := doJSON(t, "GET", ts.URL+"/api/ranks", nil, &names); c != 200 || names["12"] != "Gold 1" {
+		t.Fatalf("ranks %d %v", c, names)
+	}
+	for i := 0; i < 2; i++ {
+		for _, p := range []string{"/ranks/12.png", "/cards/9fb348bc-41a0-91ad-8a3e-818035c4e561.png"} {
+			resp, err := http.Get(ts.URL + p)
+			if err != nil || resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "image/png" {
+				t.Fatalf("%s: %v %v", p, err, resp)
+			}
+			resp.Body.Close()
+		}
+	}
+	if n := atomic.LoadInt32(&hits); n != 3 { // tier list + 2 images, then cached
+		t.Fatalf("%d upstream requests, want 3", n)
+	}
+	for _, bad := range []string{"/ranks/99.png", "/ranks/abc.png", "/cards/../x.png", "/cards/nope.png"} {
+		if resp, _ := http.Get(ts.URL + bad); resp.StatusCode != 404 {
+			t.Errorf("%s: %d", bad, resp.StatusCode)
+		}
 	}
 }

@@ -31,6 +31,27 @@ type MatchSummary struct {
 	EnemyRounds int    `json:"enemy_rounds"`
 	Placement   int    `json:"placement,omitempty"` // free-for-all modes
 	Tier        int    `json:"tier"`
+
+	// Profile and advanced stats for the front page.
+	Name        string   `json:"name,omitempty"` // Name#Tag
+	Level       int      `json:"level,omitempty"`
+	Card        string   `json:"card,omitempty"` // player card UUID
+	Rounds      int      `json:"rounds"`
+	ADR         int      `json:"adr"`
+	DDDelta     int      `json:"dd_delta"`
+	KAST        int      `json:"kast"`
+	FirstKills  int      `json:"first_kills"`
+	FirstDeaths int      `json:"first_deaths"`
+	Clutches    int      `json:"clutches"`
+	K3          int      `json:"k3"`
+	K4          int      `json:"k4"`
+	Aces        int      `json:"aces"`
+	HeadHits    int      `json:"head_hits"`
+	BodyHits    int      `json:"body_hits"`
+	LegHits     int      `json:"leg_hits"`
+	Position    int      `json:"position"`      // ACS rank among all players
+	MVP         string   `json:"mvp,omitempty"` // match | team
+	Mates       []string `json:"mates,omitempty"`
 }
 
 type PlayerLine struct {
@@ -60,6 +81,8 @@ type riotMatch struct {
 		TeamID      string `json:"teamId"`
 		CharacterID string `json:"characterId"`
 		Tier        int    `json:"competitiveTier"`
+		Level       int    `json:"accountLevel"`
+		PlayerCard  string `json:"playerCard"`
 		Stats       struct {
 			Score        int `json:"score"`
 			RoundsPlayed int `json:"roundsPlayed"`
@@ -101,11 +124,13 @@ func summarize(raw json.RawMessage, puuid string) (MatchSummary, []PlayerLine, e
 	if m.MatchInfo.MatchID == "" || len(m.Players) == 0 {
 		return MatchSummary{}, nil, errors.New("keine Matchdaten")
 	}
-	head, hits := map[string]int{}, map[string]int{}
+	head, body, legs, hits := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
 	for _, r := range m.RoundResults {
 		for _, ps := range r.PlayerStats {
 			for _, d := range ps.Damage {
 				head[ps.Subject] += d.Headshots
+				body[ps.Subject] += d.Bodyshots
+				legs[ps.Subject] += d.Legshots
 				hits[ps.Subject] += d.Headshots + d.Bodyshots + d.Legshots
 			}
 		}
@@ -135,7 +160,9 @@ func summarize(raw json.RawMessage, puuid string) (MatchSummary, []PlayerLine, e
 		lines = append(lines, l)
 		if l.Me {
 			s = MatchSummary{MatchID: m.MatchInfo.MatchID, Queue: m.MatchInfo.QueueID, Agent: l.Agent,
-				Kills: l.Kills, Deaths: l.Deaths, Assists: l.Assists, ACS: l.ACS, HS: l.HS, Tier: l.Tier}
+				Kills: l.Kills, Deaths: l.Deaths, Assists: l.Assists, ACS: l.ACS, HS: l.HS, Tier: l.Tier,
+				Name: l.Name, Level: p.Level, Card: strings.ToLower(p.PlayerCard),
+				HeadHits: head[p.Subject], BodyHits: body[p.Subject], LegHits: legs[p.Subject]}
 		}
 	}
 	ffa := len(m.Teams) > 2
@@ -154,6 +181,39 @@ func summarize(raw json.RawMessage, puuid string) (MatchSummary, []PlayerLine, e
 			}
 			return lines[i].ACS > lines[j].ACS
 		})
+	}
+	if !ffa {
+		byACS := append([]PlayerLine(nil), lines...)
+		sort.SliceStable(byACS, func(i, j int) bool { return byACS[i].ACS > byACS[j].ACS })
+		teamTop := true
+		for i, l := range byACS {
+			if l.Me {
+				s.Position = i + 1
+				break
+			}
+			if l.Ally {
+				teamTop = false
+			}
+		}
+		switch {
+		case s.Position == 1:
+			s.MVP = "match"
+		case teamTop:
+			s.MVP = "team"
+		}
+		for _, l := range lines {
+			if l.Ally && !l.Me {
+				s.Mates = append(s.Mates, l.Name)
+			}
+		}
+	} else {
+		s.Position = s.Placement
+	}
+	if d, err := matchDetails(raw, puuid); err == nil {
+		st := d.Stats
+		s.Rounds, s.ADR, s.DDDelta, s.KAST = len(d.Rounds), st.ADR, st.DDDelta, st.KAST
+		s.FirstKills, s.FirstDeaths, s.Clutches = st.FirstKills, st.FirstDeaths, st.Clutches
+		s.K3, s.K4, s.Aces = st.Multi[3], st.Multi[4], st.Multi[5]
 	}
 	s.Result = "draw"
 	for _, t := range m.Teams {

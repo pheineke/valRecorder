@@ -223,7 +223,7 @@ func TestMatchDetailsRoundsAndStats(t *testing.T) {
 		{true, "Eliminated", "defense", 1, 150, false, true, false, 800},
 		{false, "Bomb detonated", "defense", 0, 40, true, false, true, 2900},
 		{false, "Eliminated", "defense", 0, 0, true, false, true, 1500},
-		{true, "Bomb defused", "defense", 2, 300, false, true, false, 3900},
+		{true, "Bomb defused", "defense", 2, 300, false, false, false, 3900}, // mate died first: 1v2 clutch
 		{true, "Bomb detonated", "attack", 1, 160, false, false, false, 4700},
 	}
 	if len(d.Rounds) != len(want) {
@@ -237,7 +237,10 @@ func TestMatchDetailsRoundsAndStats(t *testing.T) {
 		}
 	}
 	s := d.Stats
-	if s.ADR != 130 || s.DDDelta != 72 || s.KAST != 80 || s.FirstKills != 2 || s.FirstDeaths != 2 ||
+	if d.Rounds[3].Clutch != 2 || d.Rounds[0].Clutch != 0 {
+		t.Fatalf("clutch: round 4 %d, round 1 %d", d.Rounds[3].Clutch, d.Rounds[0].Clutch)
+	}
+	if s.ADR != 130 || s.DDDelta != 72 || s.KAST != 80 || s.FirstKills != 1 || s.Clutches != 1 || s.FirstDeaths != 2 ||
 		s.DamageGiven != 650 || s.DamageTaken != 290 || s.Plants != 1 || s.Defuses != 1 || s.Multi[2] != 1 || s.Multi[3] != 0 {
 		t.Fatalf("stats %+v", s)
 	}
@@ -261,5 +264,29 @@ func TestMatchDetailsDeathmatchHasNoRounds(t *testing.T) {
 	}
 	if len(d.Rounds) != 0 || d.Stats.KAST != 0 {
 		t.Fatalf("deathmatch details %+v", d)
+	}
+}
+
+// The list/front page needs the per-match aggregates without loading match.json.
+func TestSummaryCarriesProfileAndAdvancedStats(t *testing.T) {
+	s, _, err := summarize(readFixture(t, "match_rounds.json"), me)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Name != "Player#TEST" || s.Level != 87 || s.Card != "9fb348bc-41a0-91ad-8a3e-818035c4e561" {
+		t.Fatalf("profile %q %d %q", s.Name, s.Level, s.Card)
+	}
+	if s.Rounds != 5 || s.ADR != 130 || s.DDDelta != 72 || s.KAST != 80 || s.FirstKills != 1 || s.FirstDeaths != 2 ||
+		s.Clutches != 1 || s.K3 != 0 || s.K4 != 0 || s.Aces != 0 {
+		t.Fatalf("stats %+v", s)
+	}
+	if s.HeadHits != 5 || s.BodyHits != 15 || s.LegHits != 0 {
+		t.Fatalf("hits %d/%d/%d", s.HeadHits, s.BodyHits, s.LegHits)
+	}
+	if s.Position != 1 || s.MVP != "match" {
+		t.Fatalf("position %d mvp %q", s.Position, s.MVP)
+	}
+	if len(s.Mates) != 1 || s.Mates[0] != "Mate#EUW" {
+		t.Fatalf("mates %v", s.Mates)
 	}
 }

@@ -19,7 +19,9 @@
     "kills": 4,
     "deaths": 2,
     "assists": 1
-   }
+   },
+   "accountLevel": 87,
+   "playerCard": "9fb348bc-41a0-91ad-8a3e-818035c4e561"
   },
   {
    "subject": "aaaaaaaa-0000-0000-0000-000000000002",
@@ -390,9 +392,7 @@
        "roundTime": 18000,
        "killer": "aaaaaaaa-0000-0000-0000-000000000001",
        "victim": "cccccccc-0000-0000-0000-000000000004",
-       "assistants": [
-        "aaaaaaaa-0000-0000-0000-000000000002"
-       ],
+       "assistants": [],
        "finishingDamage": {
         "damageType": "Weapon"
        }
@@ -445,7 +445,17 @@
     },
     {
      "subject": "cccccccc-0000-0000-0000-000000000004",
-     "kills": [],
+     "kills": [
+      {
+       "roundTime": 9000,
+       "killer": "cccccccc-0000-0000-0000-000000000004",
+       "victim": "aaaaaaaa-0000-0000-0000-000000000002",
+       "assistants": [],
+       "finishingDamage": {
+        "damageType": "Weapon"
+       }
+      }
+     ],
      "damage": [],
      "score": 0,
      "economy": {

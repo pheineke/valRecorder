@@ -64,11 +64,13 @@ type Server struct {
 	settings  Settings
 	finalize  func(id string)
 	agents    *Agents
+	media     *Media
 	ClientExe string // path to ValRecorder.exe
 }
 
 func NewServer(st *Store) (*Server, error) {
-	srv := &Server{store: st, settings: DefaultSettings, agents: NewAgents("https://valorant-api.com", st.Root())}
+	srv := &Server{store: st, settings: DefaultSettings, agents: NewAgents("https://valorant-api.com", st.Root()),
+		media: NewMedia("https://valorant-api.com", "https://media.valorant-api.com", st.Root())}
 	if b, err := os.ReadFile(srv.settingsPath()); err == nil {
 		var s Settings
 		if json.Unmarshal(b, &s) == nil && s.normalize().Valid() {
@@ -239,6 +241,9 @@ func (srv *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/vods/{id}/match", srv.putMatch)
 	mux.HandleFunc("GET /api/vods/{id}/match", srv.getMatch)
 	mux.HandleFunc("GET /agents/{file}", srv.serveAgentIcon)
+	mux.HandleFunc("GET /api/ranks", srv.serveRanks)
+	mux.HandleFunc("GET /ranks/{file}", srv.serveRankIcon)
+	mux.HandleFunc("GET /cards/{file}", srv.serveCard)
 	mux.HandleFunc("GET /vods/{id}/{file}", srv.serveVodFile)
 
 	mux.HandleFunc("GET /api/client", srv.clientInfo)

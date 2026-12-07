@@ -21,6 +21,7 @@ func newTestServer(t *testing.T) (*Server, *httptest.Server, chan string) {
 	finished := make(chan string, 4)
 	srv.finalize = func(id string) { finished <- id }
 	srv.agents = nil // tests never call valorant-api.com; set a fake where needed
+	srv.media = nil
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
 	return srv, ts, finished
