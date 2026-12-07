@@ -243,7 +243,7 @@ function statsHTML(list, a) {
 
 function body(a) {
   const f = x => a.hits ? x / a.hits : 0;
-  const fill = x => a.hits ? `rgba(60, 198, 180, ${(0.18 + 0.8 * f(x)).toFixed(2)})` : "var(--ink-3)";
+  const fill = x => a.hits ? `rgba(52, 179, 160, ${(0.18 + 0.8 * f(x)).toFixed(2)})` : "var(--ink-3)";
   return `<svg class="body" viewBox="0 0 60 140" aria-hidden="true">
     <circle cx="30" cy="14" r="11" fill="${fill(a.head)}"/>
     <path d="M14 30h32l6 42h-8l-3 4H19l-3-4H8z" fill="${fill(a.body)}"/>
