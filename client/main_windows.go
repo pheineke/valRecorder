@@ -26,16 +26,6 @@ var (
 	version       = "dev"
 )
 
-type config struct {
-	Server string `json:"server"`
-	// AudioOffsetMs corrects a measured A/V offset: negative moves sound earlier.
-	AudioOffsetMs int `json:"audio_offset_ms"`
-	// Capture forces "gfx" (window) or "dda" (whole monitor); empty = gfx, then dda.
-	Capture string `json:"capture,omitempty"`
-	// UploadLimitKbps caps upload speed: 0 = 1.5 × bitrate, -1 = unlimited.
-	UploadLimitKbps int `json:"upload_limit_kbps,omitempty"`
-}
-
 func logf(format string, args ...any) { log.Printf(format, args...) }
 
 func init() {
@@ -53,7 +43,7 @@ func setupLogging() {
 		_ = os.Rename(p, p+".old")
 	}
 	if f, err := os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
-		log.SetOutput(f)
+		log.SetOutput(io.MultiWriter(f, logBuf))
 	}
 	log.SetFlags(log.LstdFlags)
 }
@@ -80,6 +70,12 @@ func main() {
 		return
 	}
 	ok, _ := singleInstance()
+	if !ok && len(os.Args) > 1 && os.Args[1] == "--restart" {
+		for i := 0; i < 60 && !ok; i++ { // old instance is shutting down
+			time.Sleep(500 * time.Millisecond)
+			ok, _ = singleInstance()
+		}
+	}
 	if !ok {
 		messageBox("ValRecorder läuft bereits (Symbol in der Taskleiste unten rechts).")
 		return
@@ -125,19 +121,22 @@ func install(exe, target string) {
 		return
 	}
 	messageBox("ValRecorder ist installiert und startet ab jetzt automatisch mit Windows.\n\n" +
-		"Es läuft unsichtbar im Hintergrund (Symbol unten rechts in der Taskleiste) und nimmt jedes Valorant-Match auf.\n\n" +
+		"Es läuft unsichtbar im Hintergrund (Symbol unten rechts in der Taskleiste) und nimmt jedes Valorant-Match auf.\n" +
+		"Status und Einstellungen: Klick auf das Symbol → „Fenster öffnen“.\n\n" +
 		"Beim ersten Start wird ffmpeg heruntergeladen (ca. 200 MB).")
 }
 
 type session struct {
-	rec      *Recorder
-	up       *Uploader
-	done     chan struct{}
-	mapName  string
-	mode     string
-	ally     int
-	enemy    int
-	startErr error
+	rec       *Recorder
+	up        *Uploader
+	done      chan struct{}
+	mapName   string
+	mode      string
+	ally      int
+	enemy     int
+	startErr  error
+	capture   string // gfx | dda, method in use
+	transport string // segments | stream
 }
 
 type App struct {
@@ -150,11 +149,14 @@ type App struct {
 
 	mu      sync.Mutex
 	status  string
+	icon    string
 	cur     *session
 	uploads sync.WaitGroup
 	ctx     context.Context
 	cancel  context.CancelFunc
 
+	ui      *uiServer
+	uiURL   string
 	mStatus *systray.MenuItem
 	icons   map[string][]byte
 	ffLog   io.Writer
@@ -180,7 +182,7 @@ func newApp(cfg config) *App {
 func (a *App) setStatus(icon, s string) {
 	a.mu.Lock()
 	changed := a.status != s
-	a.status = s
+	a.status, a.icon = s, icon
 	a.mu.Unlock()
 	if !changed {
 		return
@@ -195,6 +197,7 @@ func (a *App) setStatus(icon, s string) {
 
 func (a *App) onReady() {
 	systray.SetTitle(appName)
+	mWindow := systray.AddMenuItem("Fenster öffnen", "Status und Einstellungen")
 	a.mStatus = systray.AddMenuItem("Starte …", "")
 	a.mStatus.Disable()
 	systray.AddSeparator()
@@ -216,8 +219,10 @@ func (a *App) onReady() {
 	go func() {
 		for {
 			select {
+			case <-mWindow.ClickedCh:
+				a.openWindow()
 			case <-mOpen.ClickedCh:
-				openURL(a.cfg.Server)
+				openURL(a.config().Server)
 			case <-mLog.ClickedCh:
 				openURL(filepath.Join(appDir(), "valrecorder.log"))
 			case <-mFolder.ClickedCh:
@@ -231,6 +236,7 @@ func (a *App) onReady() {
 			}
 		}
 	}()
+	a.startUI()
 	go a.prepare()
 	go a.loop()
 }
@@ -383,14 +389,15 @@ func (a *App) startSession(act Action, pid uint32) {
 		return a.api.CreateSession(start, s.mapName, s.mode)
 	}}
 	opts := RecOpts{Encoder: a.enc, Capture: "gfx", Width: settings.Width, Height: settings.Height,
-		FPS: settings.FPS, BitrateKbps: settings.BitrateKbps, OutDir: filepath.ToSlash(dir), AudioOffsetMs: a.cfg.AudioOffsetMs,
+		FPS: settings.FPS, BitrateKbps: settings.BitrateKbps, OutDir: filepath.ToSlash(dir), AudioOffsetMs: a.config().AudioOffsetMs,
 		Stream: settings.Transport == "stream"}
 	game := func(ctx context.Context, w io.Writer) {
 		runCapture(ctx, "Spielton", func() (*audioStream, error) { return openProcessLoopback(pid) }, w, logf)
 	}
 	mic := func(ctx context.Context, w io.Writer) { runCapture(ctx, "Mikrofon", openMic, w, logf) }
 
-	rec, err := a.startWithFallback(opts, game, mic)
+	rec, capture, err := a.startWithFallback(opts, game, mic)
+	s.capture, s.transport = capture, map[bool]string{false: "segments", true: "stream"}[opts.Stream]
 	if err != nil {
 		logf("recording failed: %v", err)
 		s.startErr = err
@@ -401,15 +408,15 @@ func (a *App) startSession(act Action, pid uint32) {
 	a.mu.Unlock()
 	if rec != nil {
 		s.up.Stream = rec.Stream // nil unless "stream" transport
-		s.up.Rate = uploadRate(settings.BitrateKbps, a.cfg.UploadLimitKbps)
+		s.up.Rate = uploadRate(settings.BitrateKbps, a.config().UploadLimitKbps)
 		a.startUpload(s.up, s.done)
 	}
 }
 
 // startWithFallback tries window capture first, then desktop duplication.
-func (a *App) startWithFallback(o RecOpts, game, mic AudioSource) (*Recorder, error) {
+func (a *App) startWithFallback(o RecOpts, game, mic AudioSource) (*Recorder, string, error) {
 	var lastErr error
-	for _, capture := range captureOrder(a.cfg.Capture) {
+	for _, capture := range captureOrder(a.config().Capture) {
 		o.Capture = capture
 		fmt.Fprintf(a.ffLog, "\n=== %s capture=%s encoder=%s %dx%d@%d %dk\n", time.Now().Format(time.RFC3339), capture, o.Encoder, o.Width, o.Height, o.FPS, o.BitrateKbps)
 		rec, err := StartRecorder(a.ffmpeg, o, game, mic, a.ffLog)
@@ -419,7 +426,7 @@ func (a *App) startWithFallback(o RecOpts, game, mic AudioSource) (*Recorder, er
 				err = fmt.Errorf("ffmpeg (%s) beendet sich sofort: %s", capture, rec.Output())
 			case <-time.After(5 * time.Second):
 				logf("recording with %s capture, encoder %s, transport %s", capture, o.Encoder, map[bool]string{false: "segments", true: "stream"}[o.Stream])
-				return rec, nil
+				return rec, capture, nil
 			}
 			_ = rec.Stop(time.Second)
 		}
@@ -431,7 +438,7 @@ func (a *App) startWithFallback(o RecOpts, game, mic AudioSource) (*Recorder, er
 			os.Remove(filepath.Join(o.OutDir, e.Name()))
 		}
 	}
-	return nil, lastErr
+	return nil, "", lastErr
 }
 
 func (a *App) finishSession(s *session, act Action) {

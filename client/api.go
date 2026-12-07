@@ -68,6 +68,12 @@ func (a *API) Settings() (Settings, error) {
 	return s, err
 }
 
+func (a *API) PutSettings(s Settings) (Settings, error) {
+	var out Settings
+	err := a.do("PUT", "/api/settings", jsonBody(s), nil, &out)
+	return out, err
+}
+
 func (a *API) CreateSession(start time.Time, mapName, mode string) (string, error) {
 	var r struct {
 		ID string `json:"id"`
