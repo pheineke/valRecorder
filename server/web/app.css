@@ -1,0 +1,144 @@
+:root {
+  --ink: #16233f;
+  --ink-2: #1e2e52;
+  --ink-3: #2a3d66;
+  --paper: #eef1f6;
+  --muted: #9aa7c0;
+  --signal: #f4c152;
+  --win: #3cc6b4;
+  --loss: #ee7a5e;
+  --display: "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Arial Narrow", sans-serif;
+  --body: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--ink);
+  color: var(--paper);
+  font: 16px/1.5 var(--body);
+  min-height: 100vh;
+}
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+
+.top {
+  display: flex; align-items: baseline; gap: .5rem 2rem; flex-wrap: wrap;
+  max-width: 1080px; margin: 0 auto; padding: 1.25rem 1.25rem 0;
+}
+.brand {
+  font: 600 1.6rem/1 var(--display); letter-spacing: .01em; text-decoration: none;
+  font-stretch: condensed;
+}
+.top nav { display: flex; gap: 1.25rem; margin-left: auto; }
+.top nav a { color: var(--muted); text-decoration: none; }
+.top nav a:hover, .top nav a[aria-current] { color: var(--paper); }
+
+main { max-width: 1080px; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+h1 { font: 600 2.4rem/1.1 var(--display); margin: .5rem 0 1.5rem; }
+h2 { font: 600 1.25rem/1.2 var(--display); color: var(--muted); margin: 2.25rem 0 .5rem; }
+p { max-width: 68ch; }
+.muted { color: var(--muted); }
+
+/* ---------- VOD list ---------- */
+.day { border-top: 1px solid var(--ink-3); }
+.vod {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr auto;
+  align-items: center; gap: 1rem;
+  padding: .85rem .5rem; text-decoration: none;
+  border-bottom: 1px solid var(--ink-2);
+}
+.vod:hover { background: var(--ink-2); }
+.vod .time { font: 500 1.2rem var(--display); color: var(--muted); font-variant-numeric: tabular-nums; }
+.vod .what { min-width: 0; }
+.vod .map { font: 600 1.35rem/1.2 var(--display); }
+.vod .sub { color: var(--muted); font-size: .9rem; }
+.score {
+  font: 700 2rem/1 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.score.win { color: var(--win); }
+.score.loss { color: var(--loss); }
+.score.draw, .score.none { color: var(--muted); }
+.badge {
+  display: inline-block; font: 600 .8rem/1 var(--display); padding: .3rem .5rem;
+  border-radius: 3px; vertical-align: middle;
+}
+.badge.live { background: var(--signal); color: var(--ink); }
+.badge.busy { background: var(--ink-3); color: var(--paper); }
+.badge.err { background: var(--loss); color: var(--ink); }
+.live .dot { display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: var(--ink); margin-right: .35rem; animation: pulse 1.6s infinite; }
+@keyframes pulse { 50% { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .live .dot { animation: none; } }
+
+.empty { padding: 3rem 0; }
+.empty a { color: var(--signal); }
+.disk { margin-top: 3rem; color: var(--muted); font-size: .9rem; }
+.disk meter { width: 12rem; vertical-align: middle; margin-left: .5rem; }
+
+/* ---------- VOD page ---------- */
+.head { display: flex; align-items: flex-end; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.head h1 { margin: 0; }
+.head .score { font-size: 3rem; margin-left: auto; }
+.player { position: relative; background: #000; border-radius: 4px; overflow: hidden; }
+.player video { display: block; width: 100%; max-height: 75vh; background: #000; }
+.rounds {
+  display: flex; gap: 3px; margin: .75rem 0 0; padding: 0; list-style: none; flex-wrap: wrap;
+}
+.rounds button {
+  font: 600 .85rem/1 var(--display); min-width: 2.1rem; height: 2.1rem; border: 0; border-radius: 3px;
+  cursor: pointer; color: var(--ink); background: var(--muted); font-variant-numeric: tabular-nums;
+}
+.rounds button.w { background: var(--win); }
+.rounds button.l { background: var(--loss); }
+.rounds button[aria-current] { outline: 2px solid var(--paper); outline-offset: 1px; }
+.legend { color: var(--muted); font-size: .85rem; margin-top: .4rem; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; margin: 1.25rem 0; }
+.toggle { display: inline-flex; align-items: center; gap: .5rem; cursor: pointer; }
+.toggle input { width: 1.1rem; height: 1.1rem; accent-color: var(--signal); }
+input[type=range] { accent-color: var(--signal); width: 8rem; }
+
+.actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.5rem; }
+.btn {
+  display: inline-flex; align-items: center; gap: .5rem;
+  font: 600 1rem/1 var(--display); padding: .75rem 1rem; border-radius: 4px;
+  border: 1px solid var(--ink-3); background: var(--ink-2); color: var(--paper);
+  text-decoration: none; cursor: pointer;
+}
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--signal); color: var(--ink); border-color: var(--signal); }
+.btn.danger { color: var(--loss); }
+.btn small { font: 400 .8rem var(--body); color: inherit; opacity: .75; }
+
+/* ---------- forms ---------- */
+form.settings { display: grid; gap: 1.25rem; max-width: 32rem; }
+label.field { display: grid; gap: .35rem; }
+label.field span { color: var(--muted); font-size: .9rem; }
+select, input[type=number] {
+  font: 500 1.1rem var(--body); padding: .6rem .7rem; border-radius: 4px;
+  border: 1px solid var(--ink-3); background: var(--ink-2); color: var(--paper);
+}
+.note { color: var(--muted); font-size: .9rem; }
+.ok { color: var(--win); }
+.bad { color: var(--loss); }
+
+/* ---------- download page ---------- */
+.steps { padding-left: 1.2rem; max-width: 68ch; }
+.steps li { margin: .5rem 0; }
+code, .kv {
+  font: .95rem ui-monospace, "Cascadia Mono", Consolas, monospace;
+  background: var(--ink-2); padding: .1rem .35rem; border-radius: 3px;
+}
+table.kv-table { border-collapse: collapse; margin: .75rem 0; }
+table.kv-table td { padding: .4rem 1rem .4rem 0; border-bottom: 1px solid var(--ink-2); vertical-align: top; }
+table.kv-table td:first-child { color: var(--muted); white-space: nowrap; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; }
+@media (max-width: 760px) {
+  .top nav { margin-left: 0; gap: 1rem; }
+  .two { grid-template-columns: 1fr; gap: 0; }
+  .vod { grid-template-columns: 3.5rem 1fr auto; gap: .6rem; }
+  .score { font-size: 1.6rem; }
+  .head .score { font-size: 2.2rem; }
+  h1 { font-size: 1.9rem; }
+}

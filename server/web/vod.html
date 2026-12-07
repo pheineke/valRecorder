@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ValRecorder – Aufnahme</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="icon" href="/favicon.svg">
+</head>
+<body>
+<main id="main">
+  <p class="muted">Lade …</p>
+</main>
+<script src="/app.js"></script>
+<script src="/hls.min.js"></script>
+<script>
+header("");
+const id = new URLSearchParams(location.search).get("id");
+let vod, video, mic, hls, mode;
+
+async function fetchVod() {
+  const r = await fetch("/api/vods/" + encodeURIComponent(id));
+  return r.ok ? r.json() : null;
+}
+
+function roundsHTML(v) {
+  if (!v.rounds?.length) return "";
+  let pa = 0, pe = 0;
+  const items = v.rounds.map((r, i) => {
+    const cls = r.ally > pa ? "w" : r.enemy > pe ? "l" : "";
+    const won = cls === "w" ? "gewonnen" : cls === "l" ? "verloren" : "";
+    pa = r.ally; pe = r.enemy;
+    return `<li><button class="${cls}" data-t="${r.t}" title="Runde ${i + 1} ${won} (${r.ally}:${r.enemy})"
+      aria-label="Zu Runde ${i + 1} springen, ${won}">${i + 1}</button></li>`;
+  }).join("");
+  return `<ol class="rounds" id="rounds">${items}</ol>
+    <p class="legend">Runden: Klick springt zum Rundenstart. Türkis = gewonnen, Koralle = verloren.</p>`;
+}
+
+// Round i starts where round i-1 ended (first round starts at 0).
+function roundStart(i) { return i === 0 ? 0 : vod.rounds[i - 1].t; }
+
+function render(v) {
+  const d = new Date(v.started_at);
+  const date = d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const live = v.status === "recording";
+  const ready = v.status === "ready";
+  const base = `/vods/${encodeURIComponent(v.id)}/`;
+  document.title = `ValRecorder – ${title(v)} ${fmtTime(d)}`;
+  $("#main").innerHTML = `
+    <div class="head">
+      <div><p class="muted" style="margin:0">${esc(date)}, ${fmtTime(d)} Uhr${v.mode ? ", " + esc(v.mode) : ""}</p>
+      <h1>${esc(title(v))} ${statusBadge(v)}</h1></div>
+      ${scoreHTML(v)}
+    </div>
+    ${v.status === "finalizing" ? `<p>Das Match ist vorbei, das Video wird gerade zusammengesetzt. Die Seite lädt sich gleich neu.</p>` : ""}
+    ${v.status === "error" ? `<p class="bad">Fertigstellen fehlgeschlagen: ${esc(v.error)}</p>` : ""}
+    ${live || ready ? `<div class="player"><video id="video" controls playsinline preload="metadata"></video></div>` : ""}
+    <div id="roundsWrap">${roundsHTML(v)}</div>
+    ${ready && v.has_mic ? `<div class="controls">
+      <label class="toggle"><input type="checkbox" id="micOn" checked> Mikrofon mithören</label>
+      <label class="toggle">Lautstärke Mikro <input type="range" id="micVol" min="0" max="1" step="0.05" value="1"></label>
+    </div>` : ""}
+    ${live ? `<p class="muted">Live: Die Aufnahme läuft noch, du siehst sie mit etwa 10–20 Sekunden Verzögerung${v.source === "obs" ? "" : " (nur Spielton)"}.</p>` : ""}
+    ${ready ? `<div class="actions">
+      <a class="btn primary" href="${base}video.mp4?dl=1" download>Video herunterladen <small>Spielton + Mikro als getrennte Spuren</small></a>
+      ${v.has_mic ? `<a class="btn" href="${base}nomic.mp4?dl=1" download>Ohne Mikro <small>fertig für YouTube</small></a>
+      <a class="btn" href="${base}mic.m4a?dl=1" download>Nur Mikro</a>` : ""}
+    </div>` : ""}
+    <div class="actions"><button class="btn danger" id="del">Aufnahme löschen</button></div>`;
+
+  $("#del").onclick = async () => {
+    if (!confirm("Diese Aufnahme endgültig löschen?")) return;
+    await fetch("/api/vods/" + encodeURIComponent(v.id), { method: "DELETE" });
+    location.href = "/";
+  };
+
+  video = $("#video");
+  if (!video) return;
+  if (ready) {
+    video.src = base + "video.mp4";
+    if (v.has_mic) setupMic(base + "mic.m4a");
+  } else if (live) {
+    const src = base + "live.m3u8";
+    if (window.Hls && Hls.isSupported()) {
+      hls = new Hls({ liveSyncDurationCount: 2 });
+      hls.loadSource(src);
+      hls.attachMedia(video);
+    } else {
+      video.src = src;
+    }
+  }
+  bindRounds();
+}
+
+function bindRounds() {
+  const wrap = $("#rounds");
+  if (!wrap || !video) return;
+  wrap.onclick = e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const i = [...wrap.querySelectorAll("button")].indexOf(b);
+    video.currentTime = Math.max(0, roundStart(i) - 2);
+    video.play();
+  };
+  video.addEventListener("timeupdate", () => {
+    const t = video.currentTime;
+    let cur = -1;
+    vod.rounds.forEach((r, i) => { if (t >= roundStart(i) - 2) cur = i; });
+    if (cur >= 0 && t > vod.rounds[cur].t + 5) cur = -1; // after the last round
+    wrap.querySelectorAll("button").forEach((b, i) => {
+      if (i === cur) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+    });
+  });
+}
+
+// Second audio element for the mic track, kept in sync with the video.
+function setupMic(src) {
+  mic = new Audio(src);
+  mic.preload = "auto";
+  const on = $("#micOn"), vol = $("#micVol");
+  const apply = () => { mic.muted = !on.checked; mic.volume = Number(vol.value); };
+  on.onchange = apply; vol.oninput = apply; apply();
+  const sync = () => { if (Math.abs(mic.currentTime - video.currentTime) > 0.15) mic.currentTime = video.currentTime; };
+  video.addEventListener("play", () => { sync(); mic.play().catch(() => {}); });
+  video.addEventListener("pause", () => mic.pause());
+  video.addEventListener("seeked", sync);
+  video.addEventListener("waiting", () => mic.pause());
+  video.addEventListener("playing", () => { sync(); mic.play().catch(() => {}); });
+  video.addEventListener("ratechange", () => mic.playbackRate = video.playbackRate);
+  video.addEventListener("volumechange", () => { if (video.muted) mic.muted = true; else apply(); });
+  setInterval(() => { if (!video.paused) sync(); }, 1000);
+}
+
+async function main() {
+  vod = await fetchVod();
+  if (!vod) { $("#main").innerHTML = `<h1>Nicht gefunden</h1><p>Diese Aufnahme gibt es nicht mehr. <a href="/">Zurück zur Liste</a></p>`; return; }
+  render(vod);
+  mode = vod.status;
+  // Poll while live / finalizing: update rounds + score, re-render when status changes.
+  setInterval(async () => {
+    if (mode === "ready" || mode === "error") return;
+    const v = await fetchVod();
+    if (!v) return;
+    if (v.status !== mode) {
+      mode = v.status;
+      if (hls) hls.destroy();
+      vod = v; render(v);
+      return;
+    }
+    if (JSON.stringify(v.rounds) !== JSON.stringify(vod.rounds)) {
+      vod = v;
+      $("#roundsWrap").innerHTML = roundsHTML(v);
+      $(".head .score").outerHTML = scoreHTML(v);
+      bindRounds();
+    }
+  }, 5000);
+}
+main();
+</script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ValRecorder – Programm</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="icon" href="/favicon.svg">
+</head>
+<body>
+<main>
+  <h1>Aufnahme-Programm für Windows</h1>
+  <div class="two">
+    <section>
+      <p>Das Programm läuft unsichtbar im Hintergrund (Symbol unten rechts in der Taskleiste). Sobald du in Valorant ein Match findest, startet es die Aufnahme. Wenn du wieder im Menü bist, stoppt es. Das Video landet hier auf der Seite, schon während du spielst.</p>
+      <p><a class="btn primary" href="/download/ValRecorder.exe" download>ValRecorder.exe herunterladen</a></p>
+      <h2>Einrichten</h2>
+      <ol class="steps">
+        <li><code>ValRecorder.exe</code> herunterladen und doppelklicken. Windows SmartScreen meldet eventuell „Unbekannter Herausgeber“. Dann auf <em>Weitere Informationen → Trotzdem ausführen</em> klicken.</li>
+        <li>Beim ersten Start lädt das Programm ffmpeg herunter (etwa 200 MB, einmalig) und trägt sich in den Autostart ein.</li>
+        <li>Valorant am besten im Modus <em>Vollbild-Fenster</em> oder <em>Fenster</em> spielen. Das echte Vollbild wird meist auch erfasst.</li>
+        <li>Fertig. Über das Taskleisten-Symbol siehst du den Status, kannst die Logdatei öffnen oder das Programm beenden.</li>
+      </ol>
+      <h2>Was aufgenommen wird</h2>
+      <table class="kv-table">
+        <tr><td>Bild</td><td>Nur das Valorant-Fenster</td></tr>
+        <tr><td>Tonspur 1</td><td>Nur der Ton von Valorant, kein Discord und keine Musik (ab Windows 10, Version 2004)</td></tr>
+        <tr><td>Tonspur 2</td><td>Dein Standard-Mikrofon</td></tr>
+        <tr><td>Wann</td><td>Von der Agentenauswahl bis zurück ins Menü. Jede Runde wird markiert.</td></tr>
+      </table>
+    </section>
+    <section>
+      <h2 style="margin-top:.5rem">Alternative: mit OBS streamen</h2>
+      <p>Du kannst statt des Programms auch OBS benutzen. Ein Stream von Start bis Stop wird zu einer Aufnahme. Runden und Spielstand werden dabei nicht erkannt.</p>
+      <p>So behältst du Spielton und Mikro getrennt: In OBS unter <em>Einstellungen → Ausgabe → Ausgabemodus: Erweitert → Aufnahme</em> folgendes eintragen und dann <em>Aufnahme starten</em> drücken:</p>
+      <table class="kv-table">
+        <tr><td>Typ</td><td>Benutzerdefinierte Ausgabe (FFmpeg)</td></tr>
+        <tr><td>FFmpeg-Ausgabetyp</td><td>Zu URL ausgeben</td></tr>
+        <tr><td>Datei- oder URL-Pfad</td><td><code id="srt"></code></td></tr>
+        <tr><td>Containerformat</td><td>mpegts</td></tr>
+        <tr><td>Video-Encoder</td><td>h264_nvenc (NVIDIA), h264_amf (AMD) oder libx264. Bitrate z.B. 8000 kbit/s, Keyframe-Intervall 60.</td></tr>
+        <tr><td>Audio-Spuren</td><td>1 und 2 anhaken, Audio-Encoder aac</td></tr>
+      </table>
+      <p class="note">In OBS unter <em>Erweiterte Audioeigenschaften</em> das Spiel nur auf Spur 1 legen und das Mikro nur auf Spur 2.</p>
+      <p class="note">Einfacher, aber mit nur einer Tonspur: <em>Einstellungen → Stream → Dienst: Benutzerdefiniert</em>, Server <code id="srt2"></code>, dann <em>Stream starten</em>.</p>
+    </section>
+  </div>
+</main>
+<script src="/app.js"></script>
+<script>
+header("/download");
+const url = `srt://${location.hostname}:8743?mode=caller`;
+$("#srt").textContent = url; $("#srt2").textContent = url;
+</script>
+</body>
+</html>

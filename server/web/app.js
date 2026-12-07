@@ -1,0 +1,59 @@
+// Shared helpers for all pages.
+const $ = (s, el = document) => el.querySelector(s);
+
+function header(active) {
+  const links = [["/", "Aufnahmen"], ["/download", "Programm"], ["/settings", "Einstellungen"]];
+  const nav = links.map(([href, t]) =>
+    `<a href="${href}"${href === active ? ' aria-current="page"' : ""}>${t}</a>`).join("");
+  document.body.insertAdjacentHTML("afterbegin",
+    `<header class="top"><a class="brand" href="/">ValRecorder</a><nav>${nav}</nav></header>`);
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function fmtDuration(sec) {
+  sec = Math.round(sec || 0);
+  const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function fmtSize(b) {
+  if (!b) return "";
+  return b > 1 << 30 ? (b / (1 << 30)).toFixed(1).replace(".", ",") + " GB" : Math.round(b / (1 << 20)) + " MB";
+}
+
+function fmtTime(d) { return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); }
+
+function dayLabel(d) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const day = new Date(d); day.setHours(0, 0, 0, 0);
+  const diff = Math.round((today - day) / 86400000);
+  if (diff === 0) return "Heute";
+  if (diff === 1) return "Gestern";
+  return d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: today.getFullYear() === d.getFullYear() ? undefined : "numeric" });
+}
+
+function result(v) {
+  if (!v.rounds?.length && !v.ally && !v.enemy) return "none";
+  if (v.ally > v.enemy) return "win";
+  if (v.ally < v.enemy) return "loss";
+  return "draw";
+}
+
+function scoreHTML(v) {
+  const r = result(v);
+  if (r === "none") return `<span class="score none" aria-label="Kein Spielstand">–</span>`;
+  const word = { win: "Sieg", loss: "Niederlage", draw: "Unentschieden" }[r];
+  return `<span class="score ${r}" aria-label="${word} ${v.ally} zu ${v.enemy}">${v.ally}:${v.enemy}</span>`;
+}
+
+function statusBadge(v) {
+  if (v.status === "recording") return `<span class="badge live"><span class="dot"></span>LIVE</span>`;
+  if (v.status === "finalizing") return `<span class="badge busy">wird fertiggestellt</span>`;
+  if (v.status === "error") return `<span class="badge err">Fehler</span>`;
+  return "";
+}
+
+function title(v) { return v.map || (v.source === "obs" ? "OBS-Stream" : "Valorant"); }

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ValRecorder – Einstellungen</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="icon" href="/favicon.svg">
+</head>
+<body>
+<main>
+  <h1>Aufnahmequalität</h1>
+  <p class="muted">Gilt ab dem nächsten Match. Das Programm auf dem PC holt sich diese Werte vor jeder Aufnahme.</p>
+  <form class="settings" id="f">
+    <label class="field"><span>Auflösung</span>
+      <select id="res">
+        <option value="1280x720">1280 × 720 (720p)</option>
+        <option value="1920x1080">1920 × 1080 (1080p)</option>
+        <option value="2560x1440">2560 × 1440 (1440p)</option>
+        <option value="3840x2160">3840 × 2160 (4K)</option>
+      </select></label>
+    <label class="field"><span>Bilder pro Sekunde</span>
+      <select id="fps"><option>30</option><option>60</option><option>120</option><option>144</option></select></label>
+    <label class="field"><span>Bitrate in kbit/s</span>
+      <input type="number" id="br" min="1000" max="100000" step="500" required></label>
+    <p class="note" id="estimate"></p>
+    <div><button class="btn primary" type="submit">Einstellungen speichern</button> <span id="msg" role="status"></span></div>
+  </form>
+</main>
+<script src="/app.js"></script>
+<script>
+header("/settings");
+const res = $("#res"), fps = $("#fps"), br = $("#br");
+function estimate() {
+  const gbPerHour = Number(br.value) * 1000 * 3600 / 8 / (1 << 30);
+  $("#estimate").textContent = `Ungefähr ${gbPerHour.toFixed(1).replace(".", ",")} GB pro Stunde Aufnahme.`;
+}
+fetch("/api/settings").then(r => r.json()).then(s => {
+  const v = `${s.width}x${s.height}`;
+  if (![...res.options].some(o => o.value === v)) res.add(new Option(`${s.width} × ${s.height}`, v));
+  res.value = v; fps.value = String(s.fps); br.value = s.bitrate_kbps; estimate();
+});
+br.oninput = estimate;
+$("#f").onsubmit = async e => {
+  e.preventDefault();
+  const [w, h] = res.value.split("x").map(Number);
+  const r = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ width: w, height: h, fps: Number(fps.value), bitrate_kbps: Number(br.value) }) });
+  const msg = $("#msg");
+  msg.className = r.ok ? "ok" : "bad";
+  msg.textContent = r.ok ? "Gespeichert." : "Nicht gespeichert: " + await r.text();
+};
+</script>
+</body>
+</html>

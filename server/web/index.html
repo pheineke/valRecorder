@@ -1,1 +1,64 @@
-<!doctype html><title>ValRecorder</title>
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ValRecorder – Aufnahmen</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="icon" href="/favicon.svg">
+</head>
+<body>
+<main>
+  <h1>Aufnahmen</h1>
+  <div id="list" aria-live="polite"></div>
+  <p class="disk" id="disk"></p>
+</main>
+<script src="/app.js"></script>
+<script>
+header("/");
+let lastJSON = "";
+
+async function load() {
+  const vods = await fetch("/api/vods").then(r => r.json()).catch(() => null);
+  if (!vods) return;
+  const json = JSON.stringify(vods);
+  if (json === lastJSON) return;
+  lastJSON = json;
+  const list = $("#list");
+  if (!vods.length) {
+    list.innerHTML = `<div class="empty"><p>Noch keine Aufnahmen. Installiere das <a href="/download">Windows-Programm</a> – sobald du ein Match startest, taucht es hier auf.</p></div>`;
+    return;
+  }
+  let html = "", currentDay = "";
+  for (const v of vods) {
+    const d = new Date(v.started_at);
+    const label = dayLabel(d);
+    if (label !== currentDay) {
+      if (currentDay) html += "</section>";
+      html += `<section class="day"><h2>${esc(label)}</h2>`;
+      currentDay = label;
+    }
+    const sub = [v.mode, fmtDuration(v.duration), fmtSize(v.size)].filter(Boolean).map(esc).join(", ");
+    html += `<a class="vod" href="/vod?id=${encodeURIComponent(v.id)}">
+      <span class="time">${fmtTime(d)}</span>
+      <span class="what"><span class="map">${esc(title(v))}</span> ${statusBadge(v)}<br><span class="sub">${sub}</span></span>
+      ${scoreHTML(v)}
+    </a>`;
+  }
+  list.innerHTML = html + "</section>";
+}
+
+async function disk() {
+  const d = await fetch("/api/disk").then(r => r.json()).catch(() => null);
+  if (!d || !d.total) return;
+  const gb = x => (x / (1 << 30)).toFixed(0);
+  $("#disk").innerHTML = `Speicher auf dem Pi: ${gb(d.free)} GB von ${gb(d.total)} GB frei
+    <meter min="0" max="${d.total}" value="${d.total - d.free}" aria-label="belegt"></meter><br>
+    Fällt der freie Platz unter ${gb(d.min_free)} GB, werden die ältesten Aufnahmen automatisch gelöscht.`;
+}
+
+load(); disk();
+setInterval(load, 5000);
+</script>
+</body>
+</html>
