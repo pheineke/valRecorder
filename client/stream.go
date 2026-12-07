@@ -141,7 +141,7 @@ func (u *Uploader) streamOnce(ctx context.Context) error {
 		}
 	}()
 	before := u.Stream.Dropped()
-	err := u.API.Stream(ctx, id, u.Stream.reader())
+	err := u.API.Stream(ctx, id, newPacedReader(u.Stream.reader(), u.Rate))
 	close(stop)
 	wg.Wait()
 	if d := u.Stream.Dropped() - before; d > 0 {

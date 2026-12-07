@@ -80,6 +80,9 @@ type Uploader struct {
 	// segment files from Dir.
 	Stream *streamBuf
 
+	// Rate limits upload speed in bytes/s (0 = unlimited), see uploadRate.
+	Rate float64
+
 	noScore bool
 	evMu    sync.Mutex // one event sender at a time (stream mode sends live)
 
@@ -193,7 +196,7 @@ func (u *Uploader) syncOnce() error {
 			u.uploaded[s.name] = true // already uploaded in an earlier run, or garbage
 			continue
 		}
-		err = u.API.PutSegment(u.ID, n, s.dur, f)
+		err = u.API.PutSegment(u.ID, n, s.dur, newPacedReader(f, u.Rate))
 		f.Close()
 		var he *HTTPError
 		if errors.As(err, &he) && he.Code == 409 && u.Create != nil {

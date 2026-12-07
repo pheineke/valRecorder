@@ -33,6 +33,10 @@ PC-Platte und lädt sie hoch – übersteht lange Netzwerkausfälle. „Direkt s
 Aufnahme live per HTTP (`POST /api/sessions/{id}/stream`, MPEG-TS) ohne Festplatte; der Pi
 zerlegt sie selbst. Netzwerkausfälle bis ~1 min werden im RAM überbrückt, längere fehlen im Video.
 
+Uploads werden gleichmäßig auf 1,5 × Bitrate gedrosselt (volle Geschwindigkeit verursachte
+alle 10 s RTT-Spikes im Spiel). Anpassen per `"upload_limit_kbps"` in `config.json`
+(z.B. `20000`; `-1` = ungedrosselt).
+
 Ruckler im Spiel? `"capture": "dda"` erzwingt Monitor-Aufnahme statt Fensteraufnahme
 (`"gfx"` = nur Fenster, leer = Fenster mit Monitor als Fallback). ffmpeg läuft mit
 niedriger Priorität.

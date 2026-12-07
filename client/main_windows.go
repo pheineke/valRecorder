@@ -32,6 +32,8 @@ type config struct {
 	AudioOffsetMs int `json:"audio_offset_ms"`
 	// Capture forces "gfx" (window) or "dda" (whole monitor); empty = gfx, then dda.
 	Capture string `json:"capture,omitempty"`
+	// UploadLimitKbps caps upload speed: 0 = 1.5 × bitrate, -1 = unlimited.
+	UploadLimitKbps int `json:"upload_limit_kbps,omitempty"`
 }
 
 func logf(format string, args ...any) { log.Printf(format, args...) }
@@ -398,6 +400,7 @@ func (a *App) startSession(act Action, pid uint32) {
 	a.mu.Unlock()
 	if rec != nil {
 		s.up.Stream = rec.Stream // nil unless "stream" transport
+		s.up.Rate = uploadRate(settings.BitrateKbps, a.cfg.UploadLimitKbps)
 		a.startUpload(s.up, s.done)
 	}
 }
