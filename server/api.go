@@ -241,6 +241,7 @@ func (srv *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/vods/{id}/match", srv.putMatch)
 	mux.HandleFunc("GET /api/vods/{id}/match", srv.getMatch)
 	mux.HandleFunc("GET /agents/{file}", srv.serveAgentIcon)
+	mux.HandleFunc("GET /agents/full/{file}", srv.serveAgentIcon)
 	mux.HandleFunc("GET /api/ranks", srv.serveRanks)
 	mux.HandleFunc("GET /ranks/{file}", srv.serveRankIcon)
 	mux.HandleFunc("GET /cards/{file}", srv.serveCard)

@@ -94,6 +94,15 @@ main[data-view=overview] .mini { visibility: hidden; }
 .mini .acct-btn { padding: .3rem .3rem .3rem 0; }
 @media (prefers-reduced-motion: reduce) { .hero-top, .mini { transition: none; } }
 .hero-body { position: relative; z-index: 1; display: flex; align-items: center; gap: 1.25rem; padding: 1.1rem 1.5rem; min-height: 7.25rem; }
+.mains { list-style: none; margin: 0; padding: 0; position: absolute; top: 0; bottom: 0; right: 27rem; display: flex; align-items: stretch; }
+.mains li { position: relative; width: 9.5rem; margin-left: -.75rem; }
+.mains img { position: absolute; top: -1.3rem; left: 50%; height: 24rem; max-width: none; transform: translateX(-56%);
+  mask-image: linear-gradient(90deg, transparent 30%, #000 40%, #000 70%, transparent 82%); -webkit-mask-image: linear-gradient(90deg, transparent 30%, #000 40%, #000 70%, transparent 82%); }
+.mains span { z-index: 1; position: absolute; left: 50%; bottom: .45rem; transform: translateX(-50%); white-space: nowrap; font-size: .78rem; color: var(--muted); background: rgba(22, 35, 63, .82); padding: .1rem .5rem; border-radius: 3px; }
+.mains span b { color: var(--paper); font: 600 .9rem var(--display); margin-right: .2rem; }
+.mains .mains-note { width: auto; overflow: visible; align-self: center; margin: 0 3rem 0 0; color: var(--muted); font-size: .78rem; line-height: 1.3; text-align: right; }
+@media (max-width: 1350px) { .mains { right: 24rem; } .mains .mains-note { display: none; } }
+@media (max-width: 1099px) { .mains { display: none; } }
 .hero h1 { margin: 0; font-size: 2.5rem; }
 .hero .tagline { color: var(--muted); font-size: 1.15rem; font-weight: 500; margin-left: .3rem; }
 .hero .who p { margin: .15rem 0 0; color: var(--muted); }

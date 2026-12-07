@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 )
@@ -36,6 +37,7 @@ type agentInfo struct {
 	DisplayName string `json:"displayName"`
 	DisplayIcon string `json:"displayIcon"`
 	IconSmall   string `json:"displayIconSmall"` // 128 px, plenty for tiles
+	Portrait    string `json:"fullPortrait"`     // full-body art
 }
 
 var agentUUIDRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -98,11 +100,19 @@ func (a *Agents) Name(uuid string) string {
 }
 
 // IconPath returns the cached icon file, downloading it on first use.
-func (a *Agents) IconPath(uuid string) (string, error) {
+func (a *Agents) IconPath(uuid string) (string, error) { return a.imagePath(uuid, false) }
+
+// PortraitPath returns the cached full-body art, portraitSize px wide.
+func (a *Agents) PortraitPath(uuid string) (string, error) { return a.imagePath(uuid, true) }
+
+func (a *Agents) imagePath(uuid string, portrait bool) (string, error) {
 	if !agentUUIDRe.MatchString(uuid) {
 		return "", ErrNotFound
 	}
-	p := filepath.Join(a.dir, uuid+".png")
+	p, size := filepath.Join(a.dir, uuid+".png"), iconSize
+	if portrait {
+		p, size = filepath.Join(a.dir, uuid+"-full.png"), portraitSize
+	}
 	if _, err := os.Stat(p); err == nil {
 		return p, nil
 	}
@@ -110,6 +120,15 @@ func (a *Agents) IconPath(uuid string) (string, error) {
 	icon := x.IconSmall
 	if icon == "" {
 		icon = x.DisplayIcon
+	}
+	if portrait {
+		icon = x.Portrait
+		if icon == "" { // agent list cached before portraits were known
+			icon = strings.Replace(x.DisplayIcon, "displayicon.png", "fullportrait.png", 1)
+			if icon == x.DisplayIcon {
+				icon = ""
+			}
+		}
 	}
 	if !ok || icon == "" {
 		return "", ErrNotFound
@@ -126,7 +145,7 @@ func (a *Agents) IconPath(uuid string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if small, err := shrinkPNG(b, iconSize); err == nil {
+	if small, err := shrinkPNG(b, size); err == nil {
 		b = small
 	}
 	tmp := p + ".tmp"
@@ -142,7 +161,11 @@ func (srv *Server) serveAgentIcon(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	p, err := srv.agents.IconPath(name[:len(name)-4])
+	get := srv.agents.IconPath
+	if strings.HasPrefix(r.URL.Path, "/agents/full/") {
+		get = srv.agents.PortraitPath
+	}
+	p, err := get(name[:len(name)-4])
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -151,7 +174,10 @@ func (srv *Server) serveAgentIcon(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, p)
 }
 
-const iconSize = 128
+const (
+	iconSize     = 128
+	portraitSize = 640
+)
 
 // shrinkPNG box-filters a square PNG down to size px (straight alpha kept;
 // colors weighted by alpha so transparent edges do not darken).
@@ -164,9 +190,10 @@ func shrinkPNG(b []byte, size int) ([]byte, error) {
 	if sb.Dx() <= size {
 		return b, nil
 	}
-	dst := image.NewNRGBA(image.Rect(0, 0, size, size))
-	for y := 0; y < size; y++ {
-		y0, y1 := sb.Min.Y+y*sb.Dy()/size, sb.Min.Y+(y+1)*sb.Dy()/size
+	h := size * sb.Dy() / sb.Dx() // keep the proportions
+	dst := image.NewNRGBA(image.Rect(0, 0, size, h))
+	for y := 0; y < h; y++ {
+		y0, y1 := sb.Min.Y+y*sb.Dy()/h, sb.Min.Y+(y+1)*sb.Dy()/h
 		for x := 0; x < size; x++ {
 			x0, x1 := sb.Min.X+x*sb.Dx()/size, sb.Min.X+(x+1)*sb.Dx()/size
 			var r, g, bl, a, n uint64

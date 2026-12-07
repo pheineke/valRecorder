@@ -102,7 +102,10 @@ func fakeAgentAPI(t *testing.T) (*httptest.Server, *int32) {
 	ts = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/v1/agents":
-			fmt.Fprintf(w, `{"status":200,"data":[{"uuid":%q,"displayName":"Jett","displayIcon":%q}]}`, jett, ts.URL+"/icons/jett.png")
+			fmt.Fprintf(w, `{"status":200,"data":[{"uuid":%q,"displayName":"Jett","displayIcon":%q,"fullPortrait":%q}]}`, jett, ts.URL+"/icons/jett.png", ts.URL+"/full/jett.png")
+		case r.URL.Path == "/full/jett.png": // like Riot's art: wider than tall
+			w.Header().Set("Content-Type", "image/png")
+			_ = png.Encode(w, image.NewNRGBA(image.Rect(0, 0, 2048, 1860)))
 		case r.URL.Path == "/icons/jett.png":
 			atomic.AddInt32(&iconHits, 1)
 			w.Header().Set("Content-Type", "image/png")
@@ -223,6 +226,28 @@ func TestAgentIconIsCached(t *testing.T) {
 		if resp, _ := http.Get(ts.URL + bad); resp.StatusCode != 404 {
 			t.Errorf("%s: %d, want 404", bad, resp.StatusCode)
 		}
+	}
+}
+
+// Full-body agent art for the profile banner: cached, shrunk, proportions kept.
+func TestAgentPortraitIsShrunkKeepingProportions(t *testing.T) {
+	srv, ts, _ := newTestServer(t)
+	api, _ := fakeAgentAPI(t)
+	srv.agents = NewAgents(api.URL, srv.store.Root())
+	resp, err := http.Get(ts.URL + "/agents/full/" + jett + ".png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || err != nil {
+		t.Fatalf("portrait %d %v", resp.StatusCode, err)
+	}
+	if b := img.Bounds(); b.Dx() != 640 || b.Dy() != 581 {
+		t.Fatalf("portrait %v, want 640x581", b)
+	}
+	if resp, _ := http.Get(ts.URL + "/agents/full/nope.png"); resp.StatusCode != 404 {
+		t.Fatalf("bad id: %d", resp.StatusCode)
 	}
 }
 

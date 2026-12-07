@@ -140,6 +140,17 @@ function accountsHTML(accs, cur) {
       </button></li>`; }).join("")}</ul>`;
 }
 
+// The agents played most in the last 30 days, as full-body art in the banner.
+function mainsHTML() {
+  const since = Date.now() - 30 * 86400e3;
+  const top = groupBy(own.filter(v => new Date(v.started_at) >= since), v => v.match.agent).slice(0, 3);
+  if (!top.length) return "";
+  return `<ul class="mains" aria-label="Most played agents, last 30 days"><li class="mains-note" aria-hidden="true">most played<br>last 30 days</li>${top.map(g => { const name = g.list[0].match.agent_name || "Agent";
+    return `<li title="${esc(name)}: ${g.s.n} ${g.s.n === 1 ? "match" : "matches"} in the last 30 days">
+      <img src="/agents/full/${esc(g.key)}.png" alt="" loading="lazy" onerror="this.closest('li').remove()">
+      <span><b>${esc(name)}</b> ${g.s.n}</span></li>`; }).join("")}</ul>`;
+}
+
 function heroHTML(acc, multi) {
   if (!acc) return `<div class="hero-body"><div class="who"><h1>Recordings</h1>
     <p>Your stats show up here as soon as ValRecorder has fetched match data from the Riot client.</p></div></div>`;
@@ -147,6 +158,7 @@ function heroHTML(acc, multi) {
   return `<div class="hero-body">${cardImg(acc, "avatar")}
       <div class="who"><h1>${nameHTML(acc, multi)}</h1>
         <p>${own.length} ${own.length === 1 ? "recording" : "recordings"} · ${playtime(secs)} recorded</p></div>
+      ${mainsHTML()}
     </div>`;
 }
 
