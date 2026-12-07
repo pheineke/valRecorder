@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/getlantern/systray"
+	"fyne.io/systray"
 	"golang.org/x/sys/windows"
 )
 
@@ -205,6 +205,9 @@ func (a *App) setStatus(icon, s string) {
 
 func (a *App) onReady() {
 	systray.SetTitle(appName)
+	// Left click opens the window; the menu stays on the right click. (Over a
+	// fullscreen game the menu ends up behind the taskbar.)
+	systray.SetOnTapped(func() { go a.openWindow() })
 	mWindow := systray.AddMenuItem("Fenster öffnen", "Status und Einstellungen")
 	a.mStatus = systray.AddMenuItem("Starte …", "")
 	mUpdate := systray.AddMenuItem("Update verfügbar", "Neue Version vom Pi installieren")

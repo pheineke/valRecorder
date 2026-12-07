@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/getlantern/systray"
+	"fyne.io/systray"
 	"golang.org/x/sys/windows/registry"
 )
 
