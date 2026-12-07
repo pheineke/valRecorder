@@ -5,10 +5,14 @@ const EN = document.documentElement.lang === "en";
 const LOCALE = EN ? "en-GB" : "de-DE";
 
 function header(active) {
-  const links = EN ? [["/", "Recordings"], ["/download", "App"], ["/settings", "Settings"]]
-    : [["/", "Aufnahmen"], ["/download", "Programm"], ["/settings", "Einstellungen"]];
-  const nav = links.map(([href, t]) =>
-    `<a href="${href}"${href === active ? ' aria-current="page"' : ""}>${t}</a>`).join("");
+  const ic = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  // The brand leads back to the dashboard; the other pages are icons.
+  const links = [
+    ["/download", EN ? "Windows app" : "Windows-Programm", ic('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M12 7v5m-2.500-2 2.500 2.500 2.500-2.500"/>')],
+    ["/settings", EN ? "Settings" : "Einstellungen", ic('<circle cx="12" cy="12" r="3"/><path d="M19.400 15a1.700 1.700 0 0 0 .300 1.800l.100.100a2 2 0 1 1-2.800 2.800l-.100-.100a1.700 1.700 0 0 0-1.800-.300 1.700 1.700 0 0 0-1 1.500V21a2 2 0 1 1-4 0v-.100a1.700 1.700 0 0 0-1.100-1.500 1.700 1.700 0 0 0-1.800.300l-.100.100a2 2 0 1 1-2.800-2.800l.100-.100a1.700 1.700 0 0 0 .300-1.800 1.700 1.700 0 0 0-1.500-1H3a2 2 0 1 1 0-4h.100a1.700 1.700 0 0 0 1.500-1.100 1.700 1.700 0 0 0-.300-1.800l-.100-.100a2 2 0 1 1 2.800-2.800l.100.100a1.700 1.700 0 0 0 1.800.300H9a1.700 1.700 0 0 0 1-1.500V3a2 2 0 1 1 4 0v.100a1.700 1.700 0 0 0 1 1.500 1.700 1.700 0 0 0 1.800-.300l.100-.100a2 2 0 1 1 2.800 2.800l-.100.100a1.700 1.700 0 0 0-.300 1.800V9a1.700 1.700 0 0 0 1.500 1H21a2 2 0 1 1 0 4h-.100a1.700 1.700 0 0 0-1.500 1z"/>')],
+  ];
+  const nav = links.map(([href, t, svg]) =>
+    `<a href="${href}" title="${t}" aria-label="${t}"${href === active ? ' aria-current="page"' : ""}>${svg}</a>`).join("");
   document.body.insertAdjacentHTML("afterbegin",
     `<header class="top"><a class="brand" href="/">ValRecorder</a><nav>${nav}</nav></header>`);
 }
