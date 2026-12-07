@@ -10,7 +10,7 @@ import (
 const MinFreeBytes int64 = 10 << 30
 
 // StaleTimeout: a recording without any upload for this long is finalized.
-const StaleTimeout = 5 * time.Minute
+const StaleTimeout = 15 * time.Minute
 
 func diskSpace(path string) (free, total int64) {
 	var st syscall.Statfs_t
@@ -33,6 +33,10 @@ func (srv *Server) Cleanup() {
 // runs the disk cleanup. Call once at startup, then periodically.
 func (srv *Server) Maintain(startup bool) {
 	for _, m := range srv.store.List() {
+		if startup && m.Status == StatusRecording {
+			// Server downtime is not client inactivity: give the client time to resume.
+			_ = srv.store.Update(m.ID, func(mm *Meta) { mm.LastActivity = time.Now() })
+		}
 		if startup && m.Status == StatusFinalizing {
 			log.Printf("resuming finalize of %s", m.ID)
 			srv.finalize(m.ID)

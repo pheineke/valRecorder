@@ -16,6 +16,9 @@ type RecOpts struct {
 	GamePort    int
 	MicPort     int
 	OutDir      string
+	// AudioOffsetMs shifts both audio tracks (negative = earlier) to correct
+	// a measured A/V offset on the user's PC. Configured in config.json.
+	AudioOffsetMs int
 }
 
 // hwEncoder: encoder accepts D3D11 frames straight from the capture filter.
@@ -65,8 +68,11 @@ func encoderArgs(o RecOpts) []string {
 
 func buildArgs(o RecOpts) []string {
 	audioIn := func(port int) []string {
-		return []string{"-thread_queue_size", "4096", "-f", "s16le", "-ar", "48000", "-ac", "2",
-			"-i", fmt.Sprintf("tcp://127.0.0.1:%d?listen=1", port)}
+		a := []string{"-thread_queue_size", "4096", "-f", "s16le", "-ar", "48000", "-ac", "2"}
+		if o.AudioOffsetMs != 0 {
+			a = append(a, "-itsoffset", fmt.Sprintf("%.3f", float64(o.AudioOffsetMs)/1000))
+		}
+		return append(a, "-i", fmt.Sprintf("tcp://127.0.0.1:%d?listen=1", port))
 	}
 	a := []string{"-hide_banner", "-loglevel", "warning", "-y"}
 	a = append(a, audioIn(o.GamePort)...)

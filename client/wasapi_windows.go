@@ -70,6 +70,10 @@ var pcmFormat = waveFormatEx{FormatTag: 1, Channels: 2, SamplesPerSec: sampleRat
 	AvgBytesPerSec: sampleRate * frameBytes, BlockAlign: frameBytes, BitsPerSample: 16}
 
 // comCall invokes vtable method idx on a COM object.
+// uintptrescapes keeps &local arguments (converted to uintptr by callers)
+// alive and in place for the duration of the call.
+//
+//go:uintptrescapes
 func comCall(obj uintptr, idx int, args ...uintptr) uintptr {
 	vtbl := *(*uintptr)(unsafe.Pointer(obj))
 	fn := *(*uintptr)(unsafe.Pointer(vtbl + uintptr(idx)*unsafe.Sizeof(uintptr(0))))
@@ -209,6 +213,9 @@ var (
 	handlerVtbl [4]uintptr
 	activateMu  sync.Mutex // one activation at a time: the handler is global
 	theHandler  completionHandler
+
+	loopbackParams activationParams
+	loopbackPV     propVariantBlob
 )
 
 func initHandlerVtbl() {
@@ -260,21 +267,28 @@ func openProcessLoopback(pid uint32) (*audioStream, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer windows.CloseHandle(ev)
+	closeEv := true
+	defer func() {
+		if closeEv { // on timeout a late callback may still signal it: leak instead
+			windows.CloseHandle(ev)
+		}
+	}()
 	theHandler = completionHandler{vtbl: &handlerVtbl, done: ev}
 
-	params := activationParams{ActivationType: activationTypeLoopback, TargetProcessID: pid, ProcessLoopbackMode: loopbackIncludeTree}
-	pv := propVariantBlob{vt: vtBlob, cbSize: uint32(unsafe.Sizeof(params)), pBlobDat: uintptr(unsafe.Pointer(&params))}
+	// Package-level so the memory stays valid however long Windows keeps the pointer.
+	loopbackParams = activationParams{ActivationType: activationTypeLoopback, TargetProcessID: pid, ProcessLoopbackMode: loopbackIncludeTree}
+	loopbackPV = propVariantBlob{vt: vtBlob, cbSize: uint32(unsafe.Sizeof(loopbackParams)), pBlobDat: uintptr(unsafe.Pointer(&loopbackParams))}
+	pv := &loopbackPV
 	path, _ := windows.UTF16PtrFromString("VAD\\Process_Loopback")
 	var op uintptr
 	hr, _, _ := procActivateAudioInterfaceA.Call(uintptr(unsafe.Pointer(path)), uintptr(unsafe.Pointer(&iidIAudioClient)),
-		uintptr(unsafe.Pointer(&pv)), uintptr(unsafe.Pointer(&theHandler)), uintptr(unsafe.Pointer(&op)))
-	runtime.KeepAlive(&params)
+		uintptr(unsafe.Pointer(pv)), uintptr(unsafe.Pointer(&theHandler)), uintptr(unsafe.Pointer(&op)))
 	if err := hrErr("ActivateAudioInterfaceAsync", hr); err != nil {
 		return nil, err
 	}
 	defer comRelease(op)
 	if r, _ := windows.WaitForSingleObject(ev, 5000); r != windows.WAIT_OBJECT_0 {
+		closeEv = false
 		return nil, errors.New("process loopback activation timed out")
 	}
 	var actHR uintptr

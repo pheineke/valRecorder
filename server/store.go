@@ -59,7 +59,11 @@ type Meta struct {
 
 var idRe = regexp.MustCompile(`^\d{8}-\d{6}-[0-9a-f]{4}$`)
 
-var ErrNotFound = errors.New("not found")
+var (
+	ErrNotFound      = errors.New("not found")
+	ErrSessionClosed = errors.New("session ist bereits beendet")
+	ErrBadRequest    = errors.New("bad request")
+)
 
 type Store struct {
 	root string
@@ -169,29 +173,35 @@ func (s *Store) PutSegment(id string, n int, dur float64, r io.Reader) error {
 		return ErrNotFound
 	}
 	if n < 0 || n > 99999 {
-		return errors.New("bad segment index")
+		return ErrBadRequest
 	}
 	if _, err := s.Get(id); err != nil {
 		return err
 	}
-	if st := s.status(id); st != StatusRecording {
-		return fmt.Errorf("session is %s", st)
+	if s.status(id) != StatusRecording {
+		return ErrSessionClosed
 	}
 	tmp, err := os.CreateTemp(s.Dir(id), "upload-*")
 	if err != nil {
 		return err
 	}
-	size, err := io.Copy(tmp, r)
+	_, err = io.Copy(tmp, r)
 	tmp.Close()
 	if err != nil {
 		os.Remove(tmp.Name())
 		return err
 	}
-	if err := os.Rename(tmp.Name(), filepath.Join(s.Dir(id), SegName(n))); err != nil {
+	final := filepath.Join(s.Dir(id), SegName(n))
+	if err := os.Rename(tmp.Name(), final); err != nil {
+		os.Remove(tmp.Name())
 		return err
 	}
-	_ = size
-	return s.Update(id, func(m *Meta) {
+	closed := false
+	err = s.Update(id, func(m *Meta) {
+		if m.Status != StatusRecording { // finalize started meanwhile
+			closed = true
+			return
+		}
 		for len(m.Segments) <= n {
 			m.Segments = append(m.Segments, 0)
 		}
@@ -202,6 +212,11 @@ func (s *Store) PutSegment(id string, n int, dur float64, r io.Reader) error {
 		}
 		m.LastActivity = time.Now()
 	})
+	if closed {
+		os.Remove(final)
+		return ErrSessionClosed
+	}
+	return err
 }
 
 func (s *Store) status(id string) string {

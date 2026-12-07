@@ -41,7 +41,7 @@ func PendingSessions(root string) []SessionInfo {
 			continue
 		}
 		var si SessionInfo
-		if json.Unmarshal(b, &si) == nil && si.ID != "" {
+		if json.Unmarshal(b, &si) == nil {
 			si.Dir = dir
 			out = append(out, si)
 		}
@@ -49,10 +49,20 @@ func PendingSessions(root string) []SessionInfo {
 	return out
 }
 
+// ResumeUploader continues an interrupted upload. If the match never ended
+// cleanly the score is unknown, so finish is sent without one (the server
+// keeps the score from the round events).
 func ResumeUploader(api *API, si SessionInfo, retry time.Duration) *Uploader {
-	u := &Uploader{API: api, Dir: si.Dir, ID: si.ID, RetryDelay: retry}
+	u := &Uploader{API: api, Dir: si.Dir, ID: si.ID, RetryDelay: retry, noScore: !si.Ended,
+		Create: func() (string, error) { return api.CreateSession(time.Now(), "", "") }}
 	u.SetFinal(si.Ally, si.Enemy, si.Discard)
 	return u
+}
+
+func closedChan() chan struct{} {
+	c := make(chan struct{})
+	close(c)
+	return c
 }
 
 // Uploader sends completed HLS segments of one recording to the server.
@@ -65,6 +75,8 @@ type Uploader struct {
 	// Create, if set and ID is empty, is retried until it yields a session ID
 	// (server unreachable at match start must not stop the recording).
 	Create func() (string, error)
+
+	noScore bool
 
 	mu          sync.Mutex
 	ally, enemy int
@@ -172,6 +184,13 @@ func (u *Uploader) syncOnce() error {
 		err = u.API.PutSegment(u.ID, n, s.dur, f)
 		f.Close()
 		var he *HTTPError
+		if errors.As(err, &he) && he.Code == 409 && u.Create != nil {
+			// Server already closed this session (e.g. after a long outage):
+			// continue the rest of the match in a follow-up session.
+			log.Printf("upload %s %s: session closed by server, starting follow-up session", u.ID, s.name)
+			u.ID = ""
+			return err
+		}
 		if errors.As(err, &he) && he.Code >= 400 && he.Code < 500 {
 			log.Printf("upload %s %s rejected (%v), dropping", u.ID, s.name, err)
 		} else if err != nil {
@@ -209,15 +228,23 @@ func (u *Uploader) Run(ctx context.Context, done <-chan struct{}) error {
 		case <-time.After(u.retryDelay(err)):
 		}
 	}
+	u.uploadOrphans()
 	u.mu.Lock()
 	ally, enemy, discard := u.ally, u.enemy, u.discard
 	u.mu.Unlock()
-	_ = SaveSessionInfo(u.Dir, SessionInfo{ID: u.ID, Ally: ally, Enemy: enemy, Discard: discard, Ended: true})
+	if !u.noScore {
+		_ = SaveSessionInfo(u.Dir, SessionInfo{ID: u.ID, Ally: ally, Enemy: enemy, Discard: discard, Ended: true})
+	}
 	for {
 		var err error
-		if discard {
+		switch {
+		case u.ID == "":
+			err = nil // session never created and nothing to finish
+		case discard:
 			err = u.API.Discard(u.ID)
-		} else {
+		case u.noScore:
+			err = u.API.FinishNoScore(u.ID)
+		default:
 			err = u.API.Finish(u.ID, ally, enemy)
 		}
 		var he *HTTPError
@@ -243,4 +270,32 @@ func (u *Uploader) retryDelay(err error) time.Duration {
 		return d * 5
 	}
 	return d
+}
+
+// uploadOrphans sends segment files that never made it into the playlist
+// (e.g. ffmpeg's final playlist rewrite failed). Best effort, one attempt each.
+func (u *Uploader) uploadOrphans() {
+	if u.ID == "" {
+		return
+	}
+	files, _ := filepath.Glob(filepath.Join(u.Dir, "seg_*.ts"))
+	for _, p := range files {
+		name := filepath.Base(p)
+		if u.uploaded[name] {
+			continue
+		}
+		n, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(name, "seg_"), ".ts"))
+		if err != nil {
+			continue
+		}
+		f, err := os.Open(p)
+		if err != nil {
+			continue
+		}
+		err = u.API.PutSegment(u.ID, n, "0", f)
+		f.Close()
+		if err != nil {
+			log.Printf("upload %s %s (not in playlist): %v", u.ID, name, err)
+		}
+	}
 }

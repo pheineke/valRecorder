@@ -100,6 +100,9 @@ func Finalize(s *Store, id string) (err error) {
 		fmt.Fprintf(&list, "file '%s'\n", p)
 	}
 	if len(segFiles) == 0 {
+		if _, e := os.Stat(filepath.Join(dir, "video.mp4")); e == nil {
+			return s.Update(id, func(m *Meta) { m.Status = StatusReady; m.Error = ""; m.Size = dirSize(dir) })
+		}
 		return errors.New("keine Segmente empfangen")
 	}
 	listPath := filepath.Join(dir, "concat.txt")

@@ -28,6 +28,8 @@ var (
 
 type config struct {
 	Server string `json:"server"`
+	// AudioOffsetMs corrects a measured A/V offset: negative moves sound earlier.
+	AudioOffsetMs int `json:"audio_offset_ms"`
 }
 
 func logf(format string, args ...any) { log.Printf(format, args...) }
@@ -270,12 +272,6 @@ func (a *App) prepare() {
 	close(a.ready)
 }
 
-func closedChan() chan struct{} {
-	c := make(chan struct{})
-	close(c)
-	return c
-}
-
 func (a *App) startUpload(u *Uploader, done chan struct{}) {
 	a.uploads.Add(1)
 	go func() {
@@ -361,7 +357,8 @@ func (a *App) handle(act Action, pid uint32) {
 func (a *App) startSession(act Action, pid uint32) {
 	start := time.Now()
 	logf("match start: map=%q mode=%q pid=%d", act.Map, act.Mode, pid)
-	settings, err := a.api.Settings()
+	quick := &API{Base: a.api.Base, HC: &http.Client{Timeout: 3 * time.Second}}
+	settings, err := quick.Settings()
 	if err != nil || settings.Width == 0 {
 		logf("settings: %v (using defaults)", err)
 		settings = defaultSettings
@@ -371,12 +368,13 @@ func (a *App) startSession(act Action, pid uint32) {
 		logf("mkdir: %v", err)
 		return
 	}
+	_ = SaveSessionInfo(dir, SessionInfo{}) // lets a later start resume even if the Pi is unreachable now
 	s := &session{mapName: act.Map, mode: act.Mode, done: make(chan struct{})}
 	s.up = &Uploader{API: a.api, Dir: dir, RetryDelay: time.Second, Create: func() (string, error) {
 		return a.api.CreateSession(start, s.mapName, s.mode)
 	}}
 	opts := RecOpts{Encoder: a.enc, Capture: "gfx", Width: settings.Width, Height: settings.Height,
-		FPS: settings.FPS, BitrateKbps: settings.BitrateKbps, OutDir: filepath.ToSlash(dir)}
+		FPS: settings.FPS, BitrateKbps: settings.BitrateKbps, OutDir: filepath.ToSlash(dir), AudioOffsetMs: a.cfg.AudioOffsetMs}
 	game := func(ctx context.Context, w io.Writer) {
 		runCapture(ctx, "Spielton", func() (*audioStream, error) { return openProcessLoopback(pid) }, w, logf)
 	}
@@ -426,9 +424,11 @@ func (a *App) startWithFallback(o RecOpts, game, mic AudioSource) (*Recorder, er
 
 func (a *App) finishSession(s *session, act Action) {
 	a.mu.Lock()
-	if a.cur == s {
-		a.cur = nil
+	if a.cur != s { // already finished (e.g. quit and match end at the same time)
+		a.mu.Unlock()
+		return
 	}
+	a.cur = nil
 	a.mu.Unlock()
 	logf("match end: %d:%d discard=%v", act.Ally, act.Enemy, act.Discard)
 	if s.rec == nil {

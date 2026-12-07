@@ -142,7 +142,7 @@ func TestUploaderResumeFromDisk(t *testing.T) {
 	dir := filepath.Join(root, "20261207-213000-abcd")
 	_ = os.MkdirAll(dir, 0o755)
 	writeSeg(t, dir, []string{"seg_00000.ts"}, []string{"10.0"}, false)
-	if err := SaveSessionInfo(dir, SessionInfo{ID: "20261207-213000-abcd", Ally: 5, Enemy: 3}); err != nil {
+	if err := SaveSessionInfo(dir, SessionInfo{ID: "20261207-213000-abcd", Ally: 5, Enemy: 3, Ended: true}); err != nil {
 		t.Fatal(err)
 	}
 	pend := PendingSessions(root)

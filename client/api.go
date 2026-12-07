@@ -87,6 +87,10 @@ func (a *API) Finish(id string, ally, enemy int) error {
 	return a.do("POST", "/api/sessions/"+id+"/finish", jsonBody(map[string]int{"ally": ally, "enemy": enemy}), nil, nil)
 }
 
+func (a *API) FinishNoScore(id string) error {
+	return a.do("POST", "/api/sessions/"+id+"/finish", jsonBody(map[string]any{}), nil, nil)
+}
+
 func (a *API) Discard(id string) error {
 	return a.do("DELETE", "/api/vods/"+id, nil, nil, nil)
 }

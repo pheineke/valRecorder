@@ -76,10 +76,20 @@ func writeJSON(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// httpErr maps store errors to status codes. 5xx means "temporary, retry"
+// for the client; it must never be used for I/O failures like a full disk.
 func httpErr(w http.ResponseWriter, err error) {
-	code := http.StatusBadRequest
-	if err == ErrNotFound {
+	code := http.StatusInternalServerError
+	switch err {
+	case ErrNotFound:
 		code = http.StatusNotFound
+	case ErrSessionClosed:
+		code = http.StatusConflict
+	case ErrBadRequest:
+		code = http.StatusBadRequest
+	}
+	if code >= 500 {
+		log.Printf("error: %v", err)
 	}
 	http.Error(w, err.Error(), code)
 }
