@@ -80,6 +80,9 @@ legend { font-weight: 600; padding: 0; margin-bottom: .4rem; }
 .btn.go { background: var(--game); color: #08210f; }
 .btn.link { background: none; color: var(--paper); text-decoration: underline; padding: .5rem .4rem; }
 .btn:hover { filter: brightness(1.08); }
+.btn:disabled { opacity: .55; cursor: default; filter: none; }
+.nav .new { font: 700 .7rem var(--body); background: var(--game); color: #08210f; border-radius: 999px; padding: .1rem .45rem; margin-left: .35rem; vertical-align: .1em; }
+.actions { display: flex; gap: .6rem; flex-wrap: wrap; }
 
 /* status page */
 .status { display: grid; grid-template-columns: auto 1fr; gap: .2rem 1rem; align-items: center;
@@ -127,6 +130,7 @@ pre { background: #0f1a31; padding: .75rem; font-size: .75rem; line-height: 1.45
   <button class="nav" data-page="pi">Pi-Verbindung</button>
   <div class="group">Programm</div>
   <button class="nav" data-page="general">Allgemein</button>
+  <button class="nav" data-page="update">Update <span class="new" id="upd-dot" hidden>neu</span></button>
   <div class="spacer"></div>
   <div class="ver" id="ver"></div>
 </nav>
@@ -227,6 +231,19 @@ pre { background: #0f1a31; padding: .75rem; font-size: .75rem; line-height: 1.45
     <p><button class="btn secondary" type="button" id="restart">Programm neu starten</button></p>
     <p class="msg" id="gen-msg" role="status"></p>
   </section>
+  <section class="page" id="page-update" hidden>
+    <h1>Update</h1>
+    <p>Holt die neueste Version des Programms vom Pi. Das Programm startet danach neu.</p>
+    <label class="field"><span>Server (IP und Port)</span>
+      <input type="text" id="upd-server" spellcheck="false" placeholder="192.168.1.50:8742" autocomplete="off">
+      <p class="hint">Wenn sich die Adresse von der bisherigen unterscheidet, schickt ValRecorder seine Aufnahmen nach dem Update dorthin.</p></label>
+    <dl class="facts" id="upd-facts"></dl>
+    <p class="actions">
+      <button class="btn secondary" type="button" id="upd-check">Nach Update suchen</button>
+      <button class="btn go" type="button" id="upd-install" hidden>Update installieren</button>
+    </p>
+    <p class="msg" id="upd-msg" role="status"></p>
+  </section>
 </main>
 
 <div class="savebar" id="savebar" hidden role="region" aria-label="Ungespeicherte Änderungen">
@@ -287,6 +304,9 @@ async function refresh() {
     dt.textContent = k; dd.textContent = v; $("#facts").append(dt, dd);
   }
   $("#ver").textContent = "Version " + s.version;
+  $("#upd-dot").hidden = !s.update;
+  version = s.version;
+  if (s.update && !updChecked) showUpdate({ current: s.version, version: s.update, available: true });
   const log = $("#log"), atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
   log.textContent = (s.log || []).join("\n");
   if (atBottom) log.scrollTop = log.scrollHeight;
@@ -342,7 +362,10 @@ document.addEventListener("input", e => {
 });
 document.addEventListener("change", e => { if (e.target.matches("[data-pc],[data-remote]")) updateBar(); });
 
-async function loadPC() { pc = await (await call("GET", "/api/config")).json(); fillPC(pc); }
+async function loadPC() {
+  pc = await (await call("GET", "/api/config")).json(); fillPC(pc);
+  if (!$("#upd-server").value) $("#upd-server").value = pc.server.replace(/^http:\/\//, "");
+}
 async function loadRemote() {
   const r = await call("GET", "/api/remote");
   const ok = r.ok;
@@ -382,6 +405,46 @@ $("#restart").onclick = async () => {
   await call("POST", "/api/restart");
   $("#gen-msg").className = "msg ok"; $("#gen-msg").textContent = "Startet neu … dieses Fenster schließt sich.";
 };
+/* ---------- update ---------- */
+let version = "", updChecked = false;
+function showUpdate(info) {
+  const f = $("#upd-facts"); f.textContent = "";
+  for (const [k, v] of [["Installiert", info.current], ["Auf dem Pi", info.version || "unbekannt"]]) {
+    const dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = k; dd.textContent = v; f.append(dt, dd);
+  }
+  $("#upd-install").hidden = !info.available;
+  const m = $("#upd-msg");
+  m.className = "msg " + (info.available ? "ok" : "");
+  m.textContent = info.available ? "Eine neue Version ist verfügbar." : "Du hast schon die aktuelle Version.";
+}
+async function updateCall(path) {
+  const m = $("#upd-msg");
+  for (const b of [$("#upd-check"), $("#upd-install")]) b.disabled = true;
+  try {
+    const r = await call("POST", path, { server: $("#upd-server").value });
+    if (!r.ok) { m.className = "msg bad"; m.textContent = await r.text(); return null; }
+    updChecked = true;
+    return await r.json();
+  } catch { m.className = "msg bad"; m.textContent = "Keine Antwort vom Programm."; return null; }
+  finally { for (const b of [$("#upd-check"), $("#upd-install")]) b.disabled = false; }
+}
+$("#upd-check").onclick = async () => {
+  $("#upd-msg").className = "msg"; $("#upd-msg").textContent = "Suche …";
+  const info = await updateCall("/api/update/check");
+  if (info) showUpdate(info);
+};
+$("#upd-install").onclick = async () => {
+  $("#upd-msg").className = "msg"; $("#upd-msg").textContent = "Lädt herunter …";
+  const info = await updateCall("/api/update/install");
+  if (!info) return;
+  if (!info.available) return showUpdate(info);
+  $("#upd-install").hidden = true;
+  $("#upd-msg").className = "msg ok";
+  $("#upd-msg").textContent = `Version ${info.version} installiert. Startet neu … dieses Fenster schließt sich.`;
+};
+$("#upd-server").addEventListener("keydown", e => { if (e.key === "Enter") $("#upd-check").click(); });
+
 $("#border").onclick = () => call("POST", "/api/border");
 $("#open-site").onclick = () => call("POST", "/api/open-site");
 

@@ -47,6 +47,15 @@ niedriger Priorität.
 
 Windows-Client: Log unter `%LOCALAPPDATA%\ValRecorder\valrecorder.log` und `ffmpeg.log`.
 
+## Update
+
+Im Fenster unter Programm → Update: IP und Port des Pi eintragen, „Nach Update suchen“,
+„Update installieren“. Das Programm vergleicht seine exe per SHA-256 mit dem Build, den
+der Pi ausliefert (`GET /api/client`). Es lädt `/download/ValRecorder.exe`, prüft die
+Prüfsumme, benennt die laufende exe in `.old` um, setzt die neue ein und startet neu.
+Während einer Aufnahme wird nicht aktualisiert. Zusätzlich prüft das Programm alle 3 Stunden
+selbst und zeigt im Tray-Menü und in der Seitenleiste an, wenn ein Update bereitliegt.
+
 ## Matchdaten
 
 Das Windows-Programm holt nach jedem Match über den eingeloggten Riot-Client die Matchdaten

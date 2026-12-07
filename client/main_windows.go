@@ -81,6 +81,7 @@ func main() {
 		return
 	}
 	logf("ValRecorder %s started", version)
+	cleanupOldExe(target)
 	app := newApp(loadConfig())
 	systray.Run(app.onReady, app.onExit)
 }
@@ -162,6 +163,8 @@ type App struct {
 	mStatus    *systray.MenuItem
 	icons      map[string][]byte
 	ffLog      io.Writer
+	update     UpdateInfo
+	mUpdate    *systray.MenuItem
 }
 
 func newApp(cfg config) *App {
@@ -201,6 +204,11 @@ func (a *App) onReady() {
 	systray.SetTitle(appName)
 	mWindow := systray.AddMenuItem("Fenster öffnen", "Status und Einstellungen")
 	a.mStatus = systray.AddMenuItem("Starte …", "")
+	mUpdate := systray.AddMenuItem("Update verfügbar", "Neue Version vom Pi installieren")
+	mUpdate.Hide()
+	a.mu.Lock()
+	a.mUpdate = mUpdate
+	a.mu.Unlock()
 	a.mStatus.Disable()
 	systray.AddSeparator()
 	mOpen := systray.AddMenuItem("Aufnahmen ansehen", "Website auf dem Pi öffnen")
@@ -223,6 +231,8 @@ func (a *App) onReady() {
 			select {
 			case <-mWindow.ClickedCh:
 				a.openWindow()
+			case <-mUpdate.ClickedCh:
+				a.openWindow() // the window's update page shows it
 			case <-mOpen.ClickedCh:
 				openURL(a.config().Server)
 			case <-mLog.ClickedCh:
@@ -288,6 +298,7 @@ func (a *App) prepare() {
 	}
 	close(a.ready)
 	go a.matchSyncLoop()
+	go a.updateCheckLoop()
 }
 
 func (a *App) startUpload(u *Uploader, done chan struct{}) {

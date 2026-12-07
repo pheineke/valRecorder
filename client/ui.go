@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -23,6 +24,7 @@ var uiFS embed.FS
 // UIState is what the window shows live.
 type UIState struct {
 	Version   string   `json:"version"`
+	Update    string   `json:"update,omitempty"` // version available on the Pi
 	Status    string   `json:"status"`
 	Icon      string   `json:"icon"` // idle | game | rec | warn
 	Recording bool     `json:"recording"`
@@ -52,6 +54,8 @@ type uiBackend interface {
 	OpenBorderSettings() error
 	OpenSite() // the recordings website on the Pi
 	Restart()
+	CheckUpdate(server string) (UpdateInfo, error)
+	InstallUpdate(server string) (UpdateInfo, error) // errRecording while a match is recorded
 }
 
 type uiServer struct {
@@ -147,6 +151,49 @@ func (u *uiServer) Handler() http.Handler {
 	api("POST /api/open-site", func(w http.ResponseWriter, r *http.Request) {
 		u.b.OpenSite()
 		writeUIJSON(w, map[string]bool{"ok": true})
+	})
+	updateReq := func(w http.ResponseWriter, r *http.Request) (string, bool) {
+		var req struct {
+			Server string `json:"server"`
+		}
+		_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req)
+		server, err := normalizeServer(req.Server)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return "", false
+		}
+		return server, true
+	}
+	api("POST /api/update/check", func(w http.ResponseWriter, r *http.Request) {
+		server, ok := updateReq(w, r)
+		if !ok {
+			return
+		}
+		info, err := u.b.CheckUpdate(server)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		writeUIJSON(w, info)
+	})
+	api("POST /api/update/install", func(w http.ResponseWriter, r *http.Request) {
+		server, ok := updateReq(w, r)
+		if !ok {
+			return
+		}
+		info, err := u.b.InstallUpdate(server)
+		if errors.Is(err, errRecording) {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		writeUIJSON(w, info)
+		if info.Available {
+			go u.b.Restart()
+		}
 	})
 	api("POST /api/restart", func(w http.ResponseWriter, r *http.Request) {
 		writeUIJSON(w, map[string]bool{"ok": true})

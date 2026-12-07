@@ -20,6 +20,9 @@ type fakeBackend struct {
 	border    int
 	site      int
 	restarted int
+	recording bool
+	updServer string
+	installed string
 }
 
 func (f *fakeBackend) State() UIState {
@@ -41,6 +44,21 @@ func (f *fakeBackend) OpenBorderSettings() error {
 }
 func (f *fakeBackend) OpenSite() { f.mu.Lock(); f.site++; f.mu.Unlock() }
 func (f *fakeBackend) Restart()  { f.mu.Lock(); f.restarted++; f.mu.Unlock() }
+func (f *fakeBackend) CheckUpdate(server string) (UpdateInfo, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.updServer = server
+	return UpdateInfo{Server: server, Current: "old", Version: "new", Available: true}, nil
+}
+func (f *fakeBackend) InstallUpdate(server string) (UpdateInfo, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.recording {
+		return UpdateInfo{}, errRecording
+	}
+	f.installed = server
+	return UpdateInfo{Server: server, Current: "old", Version: "new", Available: true}, nil
+}
 
 func newTestUI(t *testing.T, piURL string) (*fakeBackend, *uiServer, *httptest.Server) {
 	t.Helper()

@@ -241,6 +241,7 @@ func (srv *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /agents/{file}", srv.serveAgentIcon)
 	mux.HandleFunc("GET /vods/{id}/{file}", srv.serveVodFile)
 
+	mux.HandleFunc("GET /api/client", srv.clientInfo)
 	mux.HandleFunc("GET /download/ValRecorder.exe", func(w http.ResponseWriter, r *http.Request) {
 		if srv.ClientExe == "" {
 			http.NotFound(w, r)

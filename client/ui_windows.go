@@ -39,6 +39,12 @@ func (a *App) startUI() {
 func (a *App) State() UIState {
 	a.mu.Lock()
 	st := UIState{Version: version, Status: a.status, Icon: a.icon, Encoder: a.enc}
+	if a.update.Available {
+		st.Update = a.update.Version
+		if st.Update == "" {
+			st.Update = "neu"
+		}
+	}
 	if s := a.cur; s != nil && s.rec != nil {
 		st.Recording = true
 		st.Map, st.Mode, st.Ally, st.Enemy = s.mapName, s.mode, s.ally, s.enemy
@@ -151,5 +157,80 @@ func (a *App) matchSyncLoop() {
 			logf("match data: %s", msg)
 		}
 		lastErr = msg
+	}
+}
+
+func (a *App) updater() *Updater {
+	exe, _ := os.Executable()
+	return &Updater{HC: &http.Client{Timeout: 10 * time.Second}, Exe: exe, Version: version}
+}
+
+func (a *App) CheckUpdate(server string) (UpdateInfo, error) {
+	info, err := a.updater().Check(server)
+	if err == nil && server == a.config().Server {
+		a.setUpdate(info)
+	}
+	return info, err
+}
+
+// InstallUpdate replaces the exe with the Pi's build; the UI restarts us after.
+// A Pi address that works is saved as the new upload target.
+func (a *App) InstallUpdate(server string) (UpdateInfo, error) {
+	a.mu.Lock()
+	busy := a.cur != nil && a.cur.rec != nil
+	a.mu.Unlock()
+	if busy {
+		return UpdateInfo{}, errRecording
+	}
+	logf("update: checking %s", server)
+	info, err := a.updater().Install(server)
+	if err != nil {
+		logf("update failed: %v", err)
+		return info, err
+	}
+	if !info.Available {
+		return info, nil
+	}
+	logf("update: installed %s (was %s), restarting", info.Version, version)
+	if c := a.config(); c.Server != server {
+		c.Server = server
+		if err := a.SetConfig(uiConfig{config: c, Autostart: autostartEnabled()}); err != nil {
+			logf("update: saving server: %v", err)
+		}
+	}
+	return info, nil
+}
+
+func (a *App) setUpdate(info UpdateInfo) {
+	a.mu.Lock()
+	changed := a.update.Available != info.Available
+	a.update = info
+	item := a.mUpdate
+	a.mu.Unlock()
+	if item == nil || !changed {
+		return
+	}
+	if info.Available {
+		item.SetTitle("Update verfügbar (" + info.Version + ")")
+		item.Show()
+		logf("update available: %s", info.Version)
+	} else {
+		item.Hide()
+	}
+}
+
+// updateCheckLoop looks for a newer build on the Pi now and then.
+func (a *App) updateCheckLoop() {
+	wait := 30 * time.Second
+	for {
+		select {
+		case <-a.ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		wait = 3 * time.Hour
+		if _, err := a.CheckUpdate(a.config().Server); err != nil {
+			wait = 30 * time.Minute
+		}
 	}
 }
