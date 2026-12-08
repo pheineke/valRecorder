@@ -11,10 +11,21 @@ function header(active) {
     ["/download", EN ? "Windows app" : "Windows-Programm", ic('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M12 7v5m-2.500-2 2.500 2.500 2.500-2.500"/>')],
     ["/settings", EN ? "Settings" : "Einstellungen", ic('<circle cx="12" cy="12" r="3"/><path d="M19.400 15a1.700 1.700 0 0 0 .300 1.800l.100.100a2 2 0 1 1-2.800 2.800l-.100-.100a1.700 1.700 0 0 0-1.800-.300 1.700 1.700 0 0 0-1 1.500V21a2 2 0 1 1-4 0v-.100a1.700 1.700 0 0 0-1.100-1.500 1.700 1.700 0 0 0-1.800.300l-.100.100a2 2 0 1 1-2.800-2.800l.100-.100a1.700 1.700 0 0 0 .300-1.800 1.700 1.700 0 0 0-1.500-1H3a2 2 0 1 1 0-4h.100a1.700 1.700 0 0 0 1.500-1.100 1.700 1.700 0 0 0-.300-1.800l-.100-.100a2 2 0 1 1 2.800-2.800l.100.100a1.700 1.700 0 0 0 1.800.300H9a1.700 1.700 0 0 0 1-1.500V3a2 2 0 1 1 4 0v.100a1.700 1.700 0 0 0 1 1.500 1.700 1.700 0 0 0 1.800-.300l.100-.100a2 2 0 1 1 2.800 2.800l-.100.100a1.700 1.700 0 0 0-.300 1.800V9a1.700 1.700 0 0 0 1.500 1H21a2 2 0 1 1 0 4h-.100a1.700 1.700 0 0 0-1.500 1z"/>')],
   ];
-  const nav = links.map(([href, t, svg]) =>
-    `<a href="${href}" title="${t}" aria-label="${t}"${href === active ? ' aria-current="page"' : ""}>${svg}</a>`).join("");
+  // Settings and the app page are side trips: on them their own icon becomes ×,
+  // which leads back to the page they were opened from (remembered per tab).
+  const side = links.some(([href]) => href === active);
+  const back = sessionStorage.getItem("return-to") || "/";
+  const close = EN ? "Close" : "Schließen";
+  const nav = links.map(([href, t, svg]) => href === active
+    ? `<a href="${esc(back)}" class="close" title="${close}" aria-label="${close} (${t})">${ic('<path d="M18 6 6 18M6 6l12 12"/>')}</a>`
+    : `<a href="${href}" title="${t}" aria-label="${t}">${svg}</a>`).join("");
   document.body.insertAdjacentHTML("afterbegin",
     `<header class="top"><a class="brand" href="/">ValRecorder</a><nav>${nav}</nav></header>`);
+  if (!side) document.addEventListener("click", e => {
+    const a = e.target.closest("a[href]");
+    if (a && links.some(([href]) => a.getAttribute("href") === href))
+      sessionStorage.setItem("return-to", location.pathname + location.search + location.hash);
+  });
 }
 
 function esc(s) {

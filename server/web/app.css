@@ -35,6 +35,9 @@ a { color: inherit; }
 .top nav a { color: var(--muted); text-decoration: none; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 6px; }
 .top nav a:hover, .top nav a[aria-current] { background: var(--ink-2); }
 .top nav svg { width: 1.35rem; height: 1.35rem; }
+.top nav a.close { color: var(--paper); background: var(--ink-2); }
+.linkish { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.linkish:hover { color: var(--paper); }
 .top nav a:hover, .top nav a[aria-current] { color: var(--paper); }
 
 main { max-width: 1080px; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }

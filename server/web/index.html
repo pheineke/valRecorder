@@ -43,7 +43,8 @@ header("/");
 const setTop = () => document.documentElement.style.setProperty("--front-top", $("main").offsetTop + "px");
 setTop(); addEventListener("resize", () => { setTop(); fitRows(); });
 let vods = [], own = [], lastJSON = "", ranks = {}; // own: the selected account's recordings
-const state = { mode: sessionStorage.getItem("fp-mode") || "all", range: sessionStorage.getItem("fp-range") || "all" };
+const state = { mode: sessionStorage.getItem("fp-mode") || "all", range: sessionStorage.getItem("fp-range") || "all",
+  play: sessionStorage.getItem("fp-play") || "" };
 const ranges = [["7", "7 days"], ["30", "30 days"], ["all", "All time"]];
 
 /* ---------- formatting ---------- */
@@ -252,6 +253,16 @@ function graphHTML(list) {
   return g ? `<div class="ov-graph">${g}</div>` : "";
 }
 
+// Playtime in the overview head: a click switches between the selection's
+// playtime and the hours played in the last 2 weeks (same mode).
+function playHTML(a) {
+  const recent = state.play === "2w";
+  const since = Date.now() - 14 * 86400e3;
+  const secs = recent ? own.filter(v => (state.mode === "all" || queueOf(v) === state.mode) && new Date(v.started_at) >= since)
+    .reduce((n, v) => n + (v.duration || 0), 0) : a.secs;
+  return `<button type="button" class="linkish" data-play aria-pressed="${recent}" title="${recent ? "Show playtime of this selection" : "Show playtime of the last 2 weeks"}">${playtime(secs)} ${recent ? "in the last 2 weeks" : "playtime"}</button>`;
+}
+
 function kpi(label, value, cls = "") {
   return `<div class="kpi"><span class="lbl">${label}</span><span class="val ${cls}">${value}</span></div>`;
 }
@@ -284,7 +295,7 @@ function statsHTML(list, a) {
   const modeLabel = state.mode === "all" ? "All modes" : queueNames[state.mode] || "Other";
   const dash = "–";
   return `<section class="blk" aria-labelledby="h-over">
-      <div class="blk-head"><h2 id="h-over">Overview</h2><span class="muted">${esc(modeLabel)} · ${playtime(a.secs)} playtime · ${a.n} ${a.n === 1 ? "match" : "matches"}</span></div>
+      <div class="blk-head"><h2 id="h-over">Overview</h2><span class="muted">${esc(modeLabel)} · ${playHTML(a)} · ${a.n} ${a.n === 1 ? "match" : "matches"}</span></div>
       <div class="card overview">
         <div class="ov-top">
           <div class="ov-id">${cur ? rankImg(cur, "rank-lg") : `<span class="rank-lg none" aria-hidden="true"></span>`}
@@ -516,6 +527,11 @@ document.querySelector("main").addEventListener("click", e => {
     state.mode = "all"; sessionStorage.setItem("fp-mode", "all"); // the other account may not have this mode
     dlg.close();
     return render();
+  }
+  if (e.target.closest("[data-play]")) {
+    state.play = state.play === "2w" ? "" : "2w"; sessionStorage.setItem("fp-play", state.play);
+    render();
+    return $("[data-play]")?.focus();
   }
   const b = e.target.closest("[data-filters] button");
   if (!b) return;
