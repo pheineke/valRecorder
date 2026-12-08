@@ -214,14 +214,14 @@ main[data-view=overview] .mini { visibility: hidden; }
 
 /* agents & maps screen */
 .amgrid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.25rem; min-height: 0; }
-.am-right { display: flex; flex-direction: column; gap: 1rem; min-width: 0; min-height: 0; }
+.am-right { --mate-h: 3.4rem; display: flex; flex-direction: column; gap: 1rem; min-width: 0; min-height: 0; }
 .mates { list-style: none; margin: 0; padding: 0; }
-.mates li { display: grid; grid-template-columns: 1fr auto auto; gap: 1.25rem; align-items: center; padding: .45rem 1.1rem; border-top: 1px solid var(--ink-3); }
+.mates li { display: grid; grid-template-columns: 1fr auto auto; gap: 1.25rem; align-items: center; height: var(--mate-h); padding: 0 1.1rem; border-top: 1px solid var(--ink-3); }
 .mates li:first-child { border-top: 0; }
 .mates .mn { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mates small { color: var(--muted); font-weight: 400; margin-left: .1rem; }
 .mates .mv { text-align: right; font-variant-numeric: tabular-nums; }
-.mates .mv small { display: block; font-size: .7rem; }
+.mates .mv small { display: block; font-size: .7rem; line-height: 1.3; }
 
 /* match list */
 .day { margin: 0 0 .9rem; }
@@ -267,7 +267,9 @@ main[data-view=overview] .mini { visibility: hidden; }
   .fp-main .blk.grow > .card { overflow: hidden; }
   .fill { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ink-3) transparent; }
   #list.fill { padding: 0 .4rem 2.5rem 0; mask-image: linear-gradient(#000 calc(100% - 2.5rem), transparent); }
-  .am-right .blk:last-child { max-height: 45%; }
+  /* Teammates keeps room for 6 players (more scroll), Maps gives up the height. */
+  .am-right .blk:last-child { flex: none; }
+  .am-right .blk:last-child > .card { max-height: calc(6 * var(--mate-h)); }
   .front .disk { margin: .7rem 0 0; max-width: none; }
   .front .disk br { display: none; }
 }
