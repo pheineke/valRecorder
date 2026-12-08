@@ -291,6 +291,39 @@ func (srv *Server) putMatch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s)
 }
 
+// RankUpdate is the rank a competitive match left the player with (Riot's
+// competitive updates; the match details carry only the tier).
+type RankUpdate struct {
+	MatchID string `json:"match_id"`
+	Tier    int    `json:"tier"`
+	RR      int    `json:"rr"`     // ranked rating after the match
+	Earned  int    `json:"earned"` // RR won or lost in the match
+}
+
+func (srv *Server) putRR(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	m, err := srv.store.Get(id)
+	if err != nil {
+		httpErr(w, err)
+		return
+	}
+	var u RankUpdate
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&u); err != nil || u.Tier < 0 || u.Tier > 27 || u.RR < 0 {
+		http.Error(w, "ungültige Daten", http.StatusBadRequest)
+		return
+	}
+	if m.Match == nil || m.Match.MatchID != u.MatchID {
+		http.Error(w, "anderes Match", http.StatusBadRequest)
+		return
+	}
+	if err := srv.store.Update(id, func(m *Meta) { m.RR = &u }); err != nil {
+		httpErr(w, err)
+		return
+	}
+	log.Printf("session %s: rank %d, %d RR (%+d)", id, u.Tier, u.RR, u.Earned)
+	writeJSON(w, u)
+}
+
 func (srv *Server) getMatch(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	m, err := srv.store.Get(id)

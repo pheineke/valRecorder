@@ -86,6 +86,8 @@ func fakeRiot(t *testing.T) (*MatchSource, *int) {
 		switch {
 		case r.URL.Path == "/match-history/v1/history/"+me:
 			fmt.Fprint(w, `{"Subject":"`+me+`","History":[{"MatchID":"m1","GameStartTime":1765111295000,"QueueID":"competitive"}]}`)
+		case r.URL.Path == "/mmr/v1/players/"+me+"/competitiveupdates" && r.URL.Query().Get("queue") == "competitive":
+			fmt.Fprint(w, `{"Version":1,"Subject":"`+me+`","Matches":[{"MatchID":"m1","TierAfterUpdate":12,"RankedRatingAfterUpdate":45,"RankedRatingEarned":-17}]}`)
 		case r.URL.Path == "/match-details/v1/matches/m1":
 			detailsCalls++
 			fmt.Fprint(w, `{"matchInfo":{"matchId":"m1"}}`)
@@ -144,7 +146,12 @@ type fakeFetcher struct {
 	names     map[string]playerName
 	namesErr  error
 	nameCalls int
+
+	comp      []compUpdate
+	compCalls int
 }
+
+func (f *fakeFetcher) CompUpdates(int) ([]compUpdate, error) { f.compCalls++; return f.comp, f.err }
 
 func (f *fakeFetcher) Names(ids []string) (map[string]playerName, error) {
 	f.nameCalls++
@@ -176,6 +183,10 @@ func newFakePi(t *testing.T, vods []map[string]any) (*fakePi, *API) {
 		case r.Method == "PUT" && strings.HasSuffix(r.URL.Path, "/match"):
 			b, _ := io.ReadAll(r.Body)
 			f.puts[strings.Split(r.URL.Path, "/")[3]] = string(b)
+			w.WriteHeader(f.code)
+		case r.Method == "PUT" && strings.HasSuffix(r.URL.Path, "/rr"):
+			b, _ := io.ReadAll(r.Body)
+			f.puts[strings.Split(r.URL.Path, "/")[3]+"/rr"] = string(b)
 			w.WriteHeader(f.code)
 		default:
 			http.NotFound(w, r)
@@ -324,5 +335,50 @@ func TestMatchSourceNamesFallsBackToLocalClient(t *testing.T) {
 	names, err := src.Names([]string{me, "someone-else"}) // the fake name service rejects this list
 	if err != nil || names[me] != (playerName{"Player", "TEST"}) || len(names) != 1 {
 		t.Fatalf("names %+v, err %v", names, err)
+	}
+}
+
+func TestMatchSyncerAttachesRRToCompetitiveVODs(t *testing.T) {
+	now := time.Date(2026, 12, 7, 16, 0, 0, 0, time.UTC)
+	vod := func(id string, at time.Time, match, rr any) map[string]any {
+		return map[string]any{"id": id, "source": "client", "status": "ready", "started_at": at, "match": match, "rr": rr}
+	}
+	comp := func(mid string) map[string]any {
+		return map[string]any{"match_id": mid, "queue": "competitive", "name": "Player#TEST"}
+	}
+	pi, api := newFakePi(t, []map[string]any{
+		vod("comp", now.Add(-time.Hour), comp("m1"), nil),
+		vod("has", now.Add(-time.Hour), comp("m2"), map[string]any{"rr": 10}),
+		vod("swift", now.Add(-time.Hour), map[string]any{"match_id": "m3", "queue": "swiftplay", "name": "Player#TEST"}, nil),
+		vod("pending", now.Add(-10*time.Minute), comp("m4"), nil), // not in Riot's list yet
+		vod("old", now.Add(-30*24*time.Hour), comp("m5"), nil),     // out of Riot's window
+	})
+	f := &fakeFetcher{comp: []compUpdate{{MatchID: "m1", TierAfterUpdate: 12, RankedRatingAfterUpdate: 45, RankedRatingEarned: -17},
+		{MatchID: "m2", TierAfterUpdate: 12, RankedRatingAfterUpdate: 62}}}
+	s := &MatchSyncer{Pi: api, Src: f, Now: func() time.Time { return now }}
+	n, err := s.SyncOnce()
+	if err != nil || n != 1 || f.compCalls != 1 {
+		t.Fatalf("synced %d, err %v, %d calls", n, err, f.compCalls)
+	}
+	pi.mu.Lock()
+	body, count := pi.puts["comp/rr"], len(pi.puts)
+	pi.mu.Unlock()
+	var got map[string]any
+	if count != 1 || json.Unmarshal([]byte(body), &got) != nil || got["match_id"] != "m1" || got["tier"] != 12.0 || got["rr"] != 45.0 || got["earned"] != -17.0 {
+		t.Fatalf("puts %v", pi.puts)
+	}
+	if !s.rrGiveUp["old"] || s.rrGiveUp["pending"] {
+		t.Fatal("old match should be given up, the recent one retried")
+	}
+	if n, _ := s.SyncOnce(); n != 0 || f.compCalls != 1 { // pending is in back-off
+		t.Fatalf("retried within the back-off: %d, %d calls", n, f.compCalls)
+	}
+}
+
+func TestMatchSourceCompUpdates(t *testing.T) {
+	src, _ := fakeRiot(t)
+	u, err := src.CompUpdates(20)
+	if err != nil || len(u) != 1 || u[0] != (compUpdate{"m1", 12, 45, -17}) {
+		t.Fatalf("updates %+v, err %v", u, err)
 	}
 }

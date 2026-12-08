@@ -163,6 +163,29 @@ main[data-view=overview] .mini { visibility: hidden; }
 .ring circle { fill: none; stroke-width: 9; }
 .ring .r-loss { stroke: var(--loss); } .ring .r-win { stroke: var(--win); }
 .ring.none .r-loss { stroke: var(--ink-3); }
+.ov-graph { flex: 1 1 16rem; min-width: 0; align-self: stretch; display: flex; }
+.trend { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tr-head { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; margin-bottom: .35rem; }
+.tr-head .lbl { color: var(--muted); font-size: .8rem; flex-basis: 100%; }
+.tr-head b { font: 700 1.15rem/1.1 var(--display); }
+.tr-head b small { color: var(--muted); font-size: .8rem; font-weight: 400; }
+.tr-head span:not(.lbl) { font-size: .85rem; font-variant-numeric: tabular-nums; }
+.trend p { margin: 0; }
+.tr-plot { position: relative; flex: 1; min-height: 3.4rem; display: flex; gap: .5rem; padding: .3rem 0; }
+.tr-axis { position: relative; width: 1.6rem; flex: none; }
+.tr-axis span { position: absolute; right: 0; transform: translateY(-50%); line-height: 0; }
+.tr-axis i { font: normal .68rem/1 var(--body); color: var(--muted); }
+.tr-axis i.avg { color: var(--signal); }
+.tr-rank { width: 1.35rem; height: 1.35rem; }
+.tr-area { position: relative; flex: 1; min-width: 0; margin-right: .3rem; }
+.tr-area svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tr-area .gl { stroke: var(--ink-3); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.tr-area .ref { stroke: var(--signal); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; opacity: .7; }
+.tr-area .ln { fill: none; stroke: var(--paper); stroke-width: 1.5; vector-effect: non-scaling-stroke; opacity: .75; }
+.tr-area .area { fill: rgba(230, 233, 238, .06); }
+.tr-dot { position: absolute; width: .55rem; height: .55rem; border-radius: 50%; transform: translate(-50%, -50%); background: var(--muted); border: 2px solid var(--ink-2); box-sizing: content-box; }
+.tr-dot.w { background: var(--win); } .tr-dot.l { background: var(--loss); }
+.tr-dot:hover { transform: translate(-50%, -50%) scale(1.5); }
 .ring span { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; font: 700 .95rem/1.15 var(--display); }
 .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; padding: 0 1rem; }
 .kpi { background: var(--ink); border-radius: 6px; padding: .6rem .95rem .65rem; border-left: 3px solid var(--signal); }

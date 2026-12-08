@@ -410,3 +410,26 @@ func TestWeaponKey(t *testing.T) {
 		}
 	}
 }
+
+func TestPutRRNeedsTheSameMatch(t *testing.T) {
+	srv, ts, _ := newTestServer(t)
+	m, _ := srv.store.CreateSession(time.Now(), "Sunset", "Competitive")
+	rr := map[string]any{"match_id": "11111111-2222-3333-4444-555555555555", "tier": 12, "rr": 45, "earned": -17}
+	if c, _ := putMatch(t, ts.URL+"/api/vods/"+m.ID+"/rr", rr); c != 400 {
+		t.Fatalf("RR without match data: %d", c)
+	}
+	if c, out := putMatch(t, ts.URL+"/api/vods/"+m.ID+"/match", map[string]any{"puuid": me, "match": readFixture(t, "match_comp.json")}); c != 200 {
+		t.Fatalf("PUT match %d %s", c, out)
+	}
+	if c, _ := putMatch(t, ts.URL+"/api/vods/"+m.ID+"/rr", map[string]any{"match_id": "other", "tier": 12, "rr": 45}); c != 400 {
+		t.Fatalf("RR of another match: %d", c)
+	}
+	if c, out := putMatch(t, ts.URL+"/api/vods/"+m.ID+"/rr", rr); c != 200 {
+		t.Fatalf("PUT rr %d %s", c, out)
+	}
+	var list []Meta
+	doJSON(t, "GET", ts.URL+"/api/vods", nil, &list)
+	if list[0].RR == nil || *list[0].RR != (RankUpdate{"11111111-2222-3333-4444-555555555555", 12, 45, -17}) {
+		t.Fatalf("rr in list %+v", list[0].RR)
+	}
+}

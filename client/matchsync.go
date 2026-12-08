@@ -216,6 +216,34 @@ func (s *MatchSource) Details(id string) (json.RawMessage, error) {
 	return s.pdGet(a, "/match-details/v1/matches/"+id)
 }
 
+// compUpdate is one entry of Riot's competitive updates: the rank and RR a
+// competitive match left the player with.
+type compUpdate struct {
+	MatchID                 string `json:"MatchID"`
+	TierAfterUpdate         int    `json:"TierAfterUpdate"`
+	RankedRatingAfterUpdate int    `json:"RankedRatingAfterUpdate"`
+	RankedRatingEarned      int    `json:"RankedRatingEarned"`
+}
+
+// CompUpdates returns the rank changes of the player's last n competitive matches.
+func (s *MatchSource) CompUpdates(n int) ([]compUpdate, error) {
+	a, err := s.authenticate()
+	if err != nil {
+		return nil, err
+	}
+	b, err := s.pdGet(a, fmt.Sprintf("/mmr/v1/players/%s/competitiveupdates?startIndex=0&endIndex=%d&queue=competitive", a.puuid, n))
+	if err != nil {
+		return nil, err
+	}
+	var u struct {
+		Matches []compUpdate `json:"Matches"`
+	}
+	if err := json.Unmarshal(b, &u); err != nil {
+		return nil, err
+	}
+	return u.Matches, nil
+}
+
 // playerName is a Riot ID (Name#Tag).
 type playerName struct{ Name, Tag string }
 
@@ -339,6 +367,7 @@ type matchFetcher interface {
 	History(n int) (string, []histEntry, error)
 	Details(id string) (json.RawMessage, error)
 	Names(puuids []string) (map[string]playerName, error)
+	CompUpdates(n int) ([]compUpdate, error)
 }
 
 // MatchSyncer attaches match data to the Pi's VODs that lack it.
@@ -350,6 +379,9 @@ type MatchSyncer struct {
 	mu      sync.Mutex
 	lastTry map[string]time.Time
 	giveUp  map[string]bool
+	// The same for the RR of competitive matches (see syncRR).
+	rrTry    map[string]time.Time
+	rrGiveUp map[string]bool
 }
 
 const (
@@ -370,15 +402,93 @@ type vodInfo struct {
 	Status    string          `json:"status"`
 	StartedAt time.Time       `json:"started_at"`
 	Match     json.RawMessage `json:"match"`
+	RR        json.RawMessage `json:"rr"`
 }
 
-// SyncOnce uploads match data for every VOD that needs it and is due.
+// SyncOnce uploads match data for every VOD that needs it and is due, then
+// the RR of competitive matches. It returns how many VODs were updated.
 func (m *MatchSyncer) SyncOnce() (int, error) {
-	now := m.Now()
 	var vods []vodInfo
 	if err := m.Pi.do("GET", "/api/vods", nil, nil, &vods); err != nil {
 		return 0, err
 	}
+	n, err := m.syncMatches(vods)
+	if err != nil {
+		return n, err
+	}
+	if n > 0 { // the new match data decides which VODs need RR
+		if err := m.Pi.do("GET", "/api/vods", nil, nil, &vods); err != nil {
+			return n, err
+		}
+	}
+	r, err := m.syncRR(vods)
+	return n + r, err
+}
+
+// syncRR attaches rank and RR after the match to competitive VODs that have
+// match data but no RR yet. Riot keeps the last 20 competitive matches there.
+func (m *MatchSyncer) syncRR(vods []vodInfo) (int, error) {
+	now := m.Now()
+	m.mu.Lock()
+	if m.rrTry == nil {
+		m.rrTry, m.rrGiveUp = map[string]time.Time{}, map[string]bool{}
+	}
+	todo := map[string]vodInfo{} // by Riot match id
+	for _, v := range vods {
+		var ms struct {
+			MatchID string `json:"match_id"`
+			Queue   string `json:"queue"`
+		}
+		if len(v.Match) == 0 || json.Unmarshal(v.Match, &ms) != nil || ms.Queue != "competitive" || ms.MatchID == "" ||
+			(len(v.RR) > 0 && string(v.RR) != "null") || m.rrGiveUp[v.ID] || now.Sub(m.rrTry[v.ID]) < syncRetry {
+			continue
+		}
+		m.rrTry[v.ID] = now
+		todo[ms.MatchID] = v
+	}
+	m.mu.Unlock()
+	if len(todo) == 0 {
+		return 0, nil
+	}
+	ups, err := m.Src.CompUpdates(20)
+	if err != nil {
+		return 0, err
+	}
+	found := map[string]compUpdate{}
+	for _, u := range ups {
+		found[u.MatchID] = u
+	}
+	n := 0
+	for mid, v := range todo {
+		u, ok := found[mid]
+		if !ok {
+			if now.Sub(v.StartedAt) > syncGiveUp { // older than the last 20, or never ranked
+				m.mu.Lock()
+				m.rrGiveUp[v.ID] = true
+				m.mu.Unlock()
+			}
+			continue
+		}
+		body := map[string]any{"match_id": mid, "tier": u.TierAfterUpdate, "rr": u.RankedRatingAfterUpdate, "earned": u.RankedRatingEarned}
+		err := m.Pi.do("PUT", "/api/vods/"+v.ID+"/rr", jsonBody(body), nil, nil)
+		var he *HTTPError
+		if errors.As(err, &he) && he.Code >= 400 && he.Code < 500 {
+			m.mu.Lock()
+			m.rrGiveUp[v.ID] = true
+			m.mu.Unlock()
+			continue
+		}
+		if err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}
+
+// syncMatches uploads match data for every VOD that needs it and is due.
+func (m *MatchSyncer) syncMatches(vods []vodInfo) (int, error) {
+	now := m.Now()
 	m.mu.Lock()
 	if m.lastTry == nil {
 		m.lastTry, m.giveUp = map[string]time.Time{}, map[string]bool{}

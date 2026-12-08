@@ -58,6 +58,7 @@ type Meta struct {
 	// Match data from the Riot client (see match.go).
 	Puuid string        `json:"puuid,omitempty"`
 	Match *MatchSummary `json:"match,omitempty"`
+	RR    *RankUpdate   `json:"rr,omitempty"` // competitive only, from the client
 }
 
 var idRe = regexp.MustCompile(`^\d{8}-\d{6}-[0-9a-f]{4}$`)

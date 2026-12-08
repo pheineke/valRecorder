@@ -181,6 +181,77 @@ function ring(w, l) {
     <span>${n ? `<b class="good">${w} W</b><b class="bad">${l} L</b>` : `<b class="muted">–</b>`}</span></div>`;
 }
 
+/* ---------- trend graphs next to the W/L ring ---------- */
+// trend() draws a line through pts ({y, cls, title}, oldest first) between lo and hi.
+// The line is SVG stretched to the box; dots and axis labels are HTML, so they stay round.
+function trend({ label, head, aria, pts, lo, hi, ticks = [], ref }) {
+  const X = i => pts.length > 1 ? 100 * i / (pts.length - 1) : 50, Y = y => 100 * (hi - y) / (hi - lo);
+  const line = pts.map((p, i) => `${X(i).toFixed(2)},${Y(p.y).toFixed(2)}`).join(" ");
+  const grid = ticks.filter(t => t.line).map(t => `<line x1="0" x2="100" y1="${Y(t.y).toFixed(2)}" y2="${Y(t.y).toFixed(2)}" class="gl"/>`).join("");
+  return `<div class="trend" role="img" aria-label="${esc(aria)}">
+    <div class="tr-head"><span class="lbl">${label}</span>${head}</div>
+    <div class="tr-plot"><div class="tr-axis" aria-hidden="true">${ticks.filter(t => t.html).map(t =>
+      `<span style="top:${Y(t.at ?? t.y).toFixed(2)}%">${t.html}</span>`).join("")}</div>
+      <div class="tr-area"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${grid}
+        ${ref ? `<line x1="0" x2="100" y1="${Y(ref).toFixed(2)}" y2="${Y(ref).toFixed(2)}" class="ref"/>` : ""}
+        <polygon points="0,100 ${line} 100,100" class="area"/><polyline points="${line}" class="ln"/></svg>
+        ${pts.map((p, i) => `<span class="tr-dot ${p.cls}" style="left:${X(i).toFixed(2)}%;top:${Y(p.y).toFixed(2)}%" title="${esc(p.title)}"></span>`).join("")}</div></div></div>`;
+}
+const shortDate = v => new Date(v.started_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const resCls = v => ({ win: "w", loss: "l" })[v.match?.result] || "d";
+
+// Rank as one number: 100 per tier from Iron 1; Immortal and up keep counting RR.
+const absRank = (tier, rr) => tier >= 24 ? 2100 + rr : (tier - 3) * 100 + rr;
+const tierAt = y => y >= 2100 ? 24 : 3 + Math.floor(y / 100);
+
+function rankGraph(list) {
+  const comp = list.filter(v => v.match?.queue === "competitive").slice(0, 30).reverse();
+  const withRR = comp.filter(v => v.rr && v.rr.tier > 2), byTier = comp.filter(v => v.match.tier > 2);
+  const rrMode = withRR.length >= 2, use = rrMode ? withRR : byTier;
+  if (use.length < 2) return comp.length ? `<div class="trend"><div class="tr-head"><span class="lbl">Rank</span></div>
+    <p class="muted small">The rank graph shows up after two ranked competitive matches.</p></div>` : "";
+  const pts = use.map(v => {
+    const t = rrMode ? v.rr.tier : v.match.tier, rr = rrMode ? v.rr.rr : 50;
+    return { y: absRank(t, rr), cls: resCls(v), title: `${shortDate(v)} · ${v.map || "?"} · ${rankName(t)}` +
+      (rrMode ? `, ${v.rr.rr} RR (${signed(v.rr.earned)})` : "") };
+  });
+  const ys = pts.map(p => p.y);
+  let lo = Math.floor(Math.min(...ys) / 100) * 100, hi = Math.ceil((Math.max(...ys) + 1) / 100) * 100;
+  if (lo >= 2100) lo = 2100;
+  const bands = (hi - lo) / 100, every = Math.ceil(bands / 5), ticks = [];
+  for (let y = lo, i = 0; y < hi; y += 100, i++) {
+    ticks.push({ y, line: y > lo, html: i % every || (y > 2100 && tierAt(y) === 24) ? "" : rankImg(tierAt(y), "tr-rank"), at: y + 50 });
+  }
+  const last = use[use.length - 1], net = rrMode ? use.slice(1).reduce((n, v) => n + v.rr.earned, 0) : 0;
+  const now = rrMode ? `${esc(rankName(last.rr.tier))} · ${last.rr.rr} RR` : esc(rankName(last.match.tier));
+  return trend({
+    label: rrMode ? `Rank · last ${use.length} competitive` : `Rank per match · RR follows once the app has synced it`,
+    head: `<b>${now}</b>${rrMode && net ? `<span class="${net > 0 ? "good" : "bad"}">${signed(net)} RR</span>` : ""}`,
+    aria: `Rank over the last ${use.length} competitive matches, now ${rankName(rrMode ? last.rr.tier : last.match.tier)}`,
+    pts, lo, hi, ticks });
+}
+
+function acsGraph(list) {
+  const use = list.filter(v => v.match?.acs > 0).slice(0, 20).reverse();
+  if (use.length < 2) return "";
+  const ys = use.map(v => v.match.acs), avg = ys.reduce((a, b) => a + b, 0) / ys.length;
+  const lo = Math.max(0, Math.floor(Math.min(...ys) * .85 / 50) * 50), hi = Math.ceil(Math.max(...ys) * 1.05 / 50) * 50;
+  const pts = use.map(v => ({ y: v.match.acs, cls: resCls(v),
+    title: `${shortDate(v)} · ${v.map || "?"} · ${v.match.acs} ACS · ${v.match.kills}/${v.match.deaths}/${v.match.assists}` }));
+  return trend({
+    label: `Combat score per match · last ${use.length}`,
+    head: `<b>${nf(Math.round(avg))} <small>avg</small></b><span class="muted">last ${ys[ys.length - 1]}</span>`,
+    aria: `Combat score of the last ${use.length} matches, average ${Math.round(avg)}`,
+    pts, lo, hi, ref: avg,
+    ticks: [{ y: hi, html: `<i>${hi}</i>` }, { y: avg, html: `<i class="avg">avg</i>` }, { y: lo, html: `<i>${lo}</i>` }] });
+}
+
+function graphHTML(list) {
+  const rank = state.mode === "all" || state.mode === "competitive" ? rankGraph(list) : "";
+  const g = rank || (state.mode === "competitive" ? "" : acsGraph(list));
+  return g ? `<div class="ov-graph">${g}</div>` : "";
+}
+
 function kpi(label, value, cls = "") {
   return `<div class="kpi"><span class="lbl">${label}</span><span class="val ${cls}">${value}</span></div>`;
 }
@@ -220,6 +291,7 @@ function statsHTML(list, a) {
             <div><span class="lbl">Rating</span><b>${cur ? esc(rankName(cur)) : "Unranked"}</b></div></div>
           <div class="ov-id"><div><span class="lbl">Level</span><b>${level || dash}</b></div></div>
           ${ring(a.w, a.l)}
+          ${graphHTML(list)}
         </div>
         <div class="kpis">
           ${kpi("Damage / round", R ? nf(a.ADR, 1) : dash)}
