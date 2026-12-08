@@ -4,7 +4,7 @@ WORKDIR /src/client
 COPY client/go.mod client/go.sum ./
 RUN go mod download
 COPY client/ ./
-ARG SERVER_URL=http://192.168.1.50:8742
+ARG SERVER_URL=http://raspberrypi.local:8742
 RUN V=$(date +%Y%m%d-%H%M) && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build \
       -ldflags "-H windowsgui -s -w -X main.defaultServer=${SERVER_URL} -X main.version=$V" \
       -o /out/ValRecorder.exe . && echo "$V" > /out/ValRecorder.exe.version

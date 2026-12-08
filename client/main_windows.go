@@ -22,7 +22,7 @@ import (
 
 // Set at build time: -ldflags "-X main.defaultServer=http://pi:8742 -X main.version=..."
 var (
-	defaultServer = "http://192.168.1.50:8742"
+	defaultServer = "http://raspberrypi.local:8742"
 	version       = "dev"
 )
 

@@ -2,12 +2,13 @@
 
 Nimmt Valorant-Matches auf dem Windows-PC automatisch auf und stellt sie auf dem Pi als VODs bereit.
 
-- Website: **http://192.168.1.50:8742** (Aufnahmen, Einstellungen, Download des Windows-Programms)
+- Website: **die Adresse aus `SERVER_URL` in `.env`** (Aufnahmen, Einstellungen, Download des Windows-Programms)
 - OBS-Alternative: SRT auf **udp/8743** (Anleitung auf der Download-Seite)
 
 ## Betrieb
 
 ```sh
+cp .env.example .env            # einmalig: SERVER_URL = Adresse des Pi
 docker compose up -d --build     # bauen + starten (baut auch ValRecorder.exe)
 docker logs -f valrecorder       # Server-Log
 ```

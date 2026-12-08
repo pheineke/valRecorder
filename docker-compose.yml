@@ -4,7 +4,7 @@ services:
       context: .
       args:
         # Address the Windows program uploads to (baked into ValRecorder.exe).
-        SERVER_URL: http://192.168.1.50:8742
+        SERVER_URL: ${SERVER_URL:?set SERVER_URL in .env, see .env.example}
     container_name: valrecorder
     restart: unless-stopped
     ports:

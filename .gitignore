@@ -1,3 +1,10 @@
-.superpowers/
+# Local, personal data: recordings, match data, settings
 data/
+# Local config (Pi address), see .env.example
+.env
+# Build output and tool state
 *.exe
+*.exe.version
+.superpowers/
+.claude/
+*.log
