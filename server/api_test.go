@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func newTestServer(t *testing.T) (*Server, *httptest.Server, chan string) {
@@ -136,4 +137,26 @@ func get(t *testing.T, url string) string {
 		t.Fatalf("GET %s: %d %s", url, resp.StatusCode, b)
 	}
 	return string(b)
+}
+
+func TestDownloadName(t *testing.T) {
+	start := time.Date(2026, 12, 8, 23, 39, 0, 0, time.Local)
+	m := Meta{StartedAt: start, Map: "Plummet", Mode: "Competitive",
+		Match: &MatchSummary{Queue: "competitive", AgentName: "KAY/O"}}
+	for file, want := range map[string]string{
+		"video.mp4": "Valorant_2026-12-08_23-39_Plummet_Competitive_KAY-O.mp4",
+		"nomic.mp4": "Valorant_2026-12-08_23-39_Plummet_Competitive_KAY-O_ohne-Mikro.mp4",
+		"mic.m4a":   "Valorant_2026-12-08_23-39_Plummet_Competitive_KAY-O_Mikrofon.m4a",
+	} {
+		if got := downloadName(m, file); got != want {
+			t.Errorf("%s: got %q, want %q", file, got, want)
+		}
+	}
+	if got := downloadName(Meta{StartedAt: start}, "video.mp4"); got != "Valorant_2026-12-08_23-39.mp4" {
+		t.Errorf("bare meta: got %q", got)
+	}
+	m.Mode = ""
+	if got := downloadName(m, "video.mp4"); got != "Valorant_2026-12-08_23-39_Plummet_competitive_KAY-O.mp4" {
+		t.Errorf("mode from queue: got %q", got)
+	}
 }

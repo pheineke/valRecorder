@@ -306,16 +306,31 @@ func (srv *Server) serveVodFile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if r.URL.Query().Get("dl") == "1" {
-		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, downloadName(m, file)))
+	// Name the file even when it is not a ?dl=1 link: the video player's own
+	// download menu fetches the plain URL and would otherwise save "video.mp4".
+	if file == "video.mp4" || file == "nomic.mp4" || file == "mic.m4a" {
+		disp := "inline"
+		if r.URL.Query().Get("dl") == "1" {
+			disp = "attachment"
+		}
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`%s; filename="%s"`, disp, downloadName(m, file)))
 	}
 	http.ServeFile(w, r, path)
 }
 
 func downloadName(m Meta, file string) string {
 	name := "Valorant_" + m.StartedAt.Local().Format("2006-01-02_15-04")
-	if m.Map != "" {
-		name += "_" + safeName(m.Map)
+	mode, agent := m.Mode, ""
+	if m.Match != nil {
+		if mode == "" {
+			mode = m.Match.Queue
+		}
+		agent = m.Match.AgentName
+	}
+	for _, part := range []string{m.Map, mode, agent} {
+		if part != "" {
+			name += "_" + safeName(part)
+		}
 	}
 	switch file {
 	case "mic.m4a":
