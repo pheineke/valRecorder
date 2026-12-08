@@ -77,8 +77,12 @@ function roundsHTML(v) {
   return `<ol class="rounds" id="rounds" aria-label="Rounds in the video">${items}</ol>`;
 }
 
-// Round i starts where round i-1 ended (first round starts at 0).
-function roundStart(i) { return i === 0 ? 0 : vod.rounds[i - 1].t; }
+// A round's t is the moment its score changed, i.e. the end of that round. The
+// next round's buy phase follows after the ~6 s post-round countdown, so round i
+// starts 7 s after round i-1 ended (first round at 0). Seeking 2 s before that
+// shows the new score just before the buy phase, not the end of the last round.
+const POST_ROUND = 7;
+function roundStart(i) { return i === 0 ? 0 : vod.rounds[i - 1].t + POST_ROUND; }
 function canSeek(i) { return video && vod.rounds && i < vod.rounds.length; }
 function seekRound(i) {
   if (!canSeek(i)) return;
